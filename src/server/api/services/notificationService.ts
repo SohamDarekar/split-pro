@@ -7,7 +7,10 @@ import { db } from '~/server/db';
 import { sendPaymentReminderEmail } from '~/server/mailer';
 import { pushNotification } from '~/server/notification';
 import { getCurrencyHelpers } from '~/utils/numbers';
+import { NON_SPENDING_SPLIT_TYPES } from '~/lib/splitTypes';
+import { getUserBalances } from './balanceQuery';
 import { refreshOverdueStatuses } from './billReminderService';
+import { isPerExpenseMode } from './outstandingService';
 import {
   CREATOR_OVERDUE_COPY,
   CREATOR_OVERDUE_THRESHOLDS,
@@ -399,162 +402,171 @@ const getReminderDayOffset = (daysElapsed: number): number | null => {
   return null;
 };
 
+/** `share` is what this person owes, never the full amount of the bill. */
 const getReminderContent = (
   payerName: string,
   expenseName: string,
-  amount: string,
+  share: string,
   daysOutstanding: number,
 ): { title: string; message: string } => {
   if (daysOutstanding <= 1) {
     return {
       title: `Reminder from ${payerName}`,
-      message: `${payerName} paid ${amount} for "${expenseName}". Settle up when you get a chance!`,
+      message: `${payerName} paid for "${expenseName}". Your share is ${share}. Settle up when you get a chance!`,
     };
   }
   if (daysOutstanding <= 3) {
     return {
       title: `Just a heads-up from ${payerName}`,
-      message: `${payerName} is still waiting on ${amount} for "${expenseName}". No rush, but please settle soon.`,
+      message: `${payerName} is still waiting on your share of ${share} for "${expenseName}". No rush, but please settle soon.`,
     };
   }
   if (daysOutstanding <= 5) {
     return {
       title: `${payerName} is waiting`,
-      message: `It's been ${daysOutstanding} days — ${payerName} paid ${amount} for "${expenseName}". Please settle up.`,
+      message: `It's been ${daysOutstanding} days since ${payerName} paid for "${expenseName}". Your share is ${share}. Please settle up.`,
     };
   }
   if (daysOutstanding <= 7) {
     return {
       title: `Please settle up with ${payerName}`,
-      message: `A week has passed since ${payerName} paid ${amount} for "${expenseName}". Kindly reimburse them soon.`,
+      message: `A week has passed since ${payerName} paid for "${expenseName}". Kindly reimburse your share of ${share} soon.`,
     };
   }
   if (daysOutstanding <= 10) {
     return {
-      title: `Action needed: ${amount} owed to ${payerName}`,
-      message: `${daysOutstanding} days overdue — ${payerName} paid ${amount} for "${expenseName}". Please settle this now.`,
+      title: `Action needed: ${share} owed to ${payerName}`,
+      message: `${daysOutstanding} days overdue — you owe ${payerName} ${share} for "${expenseName}". Please settle this now.`,
     };
   }
   if (daysOutstanding <= 15) {
     return {
-      title: `Overdue: ${amount} owed to ${payerName}`,
-      message: `${payerName} paid ${amount} for "${expenseName}" ${daysOutstanding} days ago. This needs to be settled immediately.`,
+      title: `Overdue: ${share} owed to ${payerName}`,
+      message: `${payerName} paid for "${expenseName}" ${daysOutstanding} days ago and you still owe ${share}. This needs to be settled immediately.`,
     };
   }
   if (daysOutstanding <= 25) {
     return {
-      title: `OVERDUE: Pay ${payerName} ${amount}`,
-      message: `${daysOutstanding} days overdue. ${payerName} paid ${amount} for "${expenseName}". Stop ignoring this — settle now.`,
+      title: `OVERDUE: Pay ${payerName} ${share}`,
+      message: `${daysOutstanding} days overdue. You owe ${payerName} ${share} for "${expenseName}". Stop ignoring this — settle now.`,
     };
   }
   return {
     title: `URGENT: ${daysOutstanding} days overdue`,
-    message: `You owe ${payerName} ${amount} for "${expenseName}". This is ${daysOutstanding} days overdue. Settle immediately.`,
+    message: `You owe ${payerName} ${share} for "${expenseName}". This is ${daysOutstanding} days overdue. Settle immediately.`,
   };
 };
 
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+/**
+ * Unpaid shares whose reminder is due today and has not gone out yet. Only people who owe the payer
+ * are included: on a refund the share is positive, as the money belongs to the participant.
+ */
+const getDuePaymentReminders = async (now: Date) => {
+  const unpaidShares = await db.expenseParticipant.findMany({
+    where: {
+      settledAt: null,
+      amount: { lt: 0n },
+      // A deleted account can neither pay nor be paid, so nobody is reminded about it
+      user: { deletedAt: null },
+      expense: {
+        deletedAt: null,
+        splitType: { notIn: [...NON_SPENDING_SPLIT_TYPES] },
+        paidByUser: { deletedAt: null },
+      },
+    },
+    include: {
+      user: { select: { id: true, name: true, email: true } },
+      expense: {
+        select: {
+          id: true,
+          name: true,
+          currency: true,
+          createdAt: true,
+          paidBy: true,
+          paidByUser: { select: { name: true, email: true } },
+        },
+      },
+    },
+  });
+
+  const dueToday = unpaidShares
+    .filter(({ userId, expense }) => userId !== expense.paidBy)
+    .flatMap((share) => {
+      const daysElapsed = Math.floor(
+        (now.getTime() - share.expense.createdAt.getTime()) / MS_PER_DAY,
+      );
+      const dayOffset = getReminderDayOffset(daysElapsed);
+      return null === dayOffset ? [] : [{ ...share, daysElapsed, dayOffset }];
+    });
+  if (0 === dueToday.length) {
+    return [];
+  }
+
+  const sent = await db.paymentReminder.findMany({
+    where: { expenseId: { in: [...new Set(dueToday.map(({ expenseId }) => expenseId))] } },
+    select: { expenseId: true, userId: true, dayOffset: true },
+  });
+  const sentKeys = new Set(sent.map((r) => `${r.expenseId}:${r.userId}:${r.dayOffset}`));
+  const unsent = dueToday.filter((r) => !sentKeys.has(`${r.expenseId}:${r.userId}:${r.dayOffset}`));
+  if (isPerExpenseMode()) {
+    return unsent;
+  }
+
+  // Payments are not tied to an expense here, so the running balance decides who still owes whom
+  const balances = await Promise.all(
+    [...new Set(unsent.map(({ userId }) => userId))].map((userId) => getUserBalances(db, userId)),
+  );
+  const owed = balances.flat().reduce<Map<string, bigint>>((acc, balance) => {
+    const key = `${balance.userId}:${balance.friendId}:${balance.currency}`;
+    return acc.set(key, (acc.get(key) ?? 0n) + balance.amount);
+  }, new Map());
+  return unsent.filter(
+    ({ userId, expense }) =>
+      0n > (owed.get(`${userId}:${expense.paidBy}:${expense.currency}`) ?? 0n),
+  );
+};
+
+export async function sendDuePaymentReminders(now = new Date()) {
+  const reminders = await getDuePaymentReminders(now);
+
+  await Promise.all(
+    reminders.map(async ({ expense, user, amount, daysElapsed, dayOffset }) => {
+      const { toUIString } = getCurrencyHelpers({
+        currency: isCurrencyCode(expense.currency) ? expense.currency : DEFAULT_CURRENCY,
+      });
+      const share = toUIString(-amount);
+      const payerName = expense.paidByUser.name ?? expense.paidByUser.email ?? 'Someone';
+
+      await sendPushNotificationToUsers([user.id], {
+        ...getReminderContent(payerName, expense.name, share, daysElapsed),
+        data: { url: `/expenses/${expense.id}` },
+      });
+
+      // Send email on day 10+
+      if (daysElapsed >= 10 && user.email) {
+        const appUrl = process.env.NEXTAUTH_URL ?? '';
+        await sendPaymentReminderEmail(user.email, {
+          recipientName: user.name ?? user.email,
+          payerName,
+          expenseName: expense.name,
+          share,
+          expenseUrl: `${appUrl}/expenses/${expense.id}`,
+          daysOutstanding: daysElapsed,
+        });
+      }
+
+      await db.paymentReminder.create({
+        data: { expenseId: expense.id, userId: user.id, dayOffset },
+      });
+    }),
+  );
+}
+
 export async function checkPaymentReminders() {
   try {
-    const now = new Date();
-
-    const unsettledParticipants = await db.expenseParticipant.findMany({
-      where: {
-        settledAt: null,
-        amount: { not: 0n },
-        // A deleted account can neither pay nor be paid, so nobody is reminded about it
-        user: { deletedAt: null },
-        expense: {
-          deletedAt: null,
-          splitType: { not: SplitType.SETTLEMENT },
-          paidByUser: { deletedAt: null },
-        },
-      },
-      include: {
-        user: {
-          select: { id: true, name: true, email: true },
-        },
-        expense: {
-          select: {
-            id: true,
-            name: true,
-            amount: true,
-            currency: true,
-            createdAt: true,
-            paidBy: true,
-            paidByUser: { select: { name: true, email: true } },
-          },
-        },
-      },
-    });
-
-    await Promise.all(
-      unsettledParticipants.map(async (participant) => {
-        const { expense, user } = participant;
-
-        // Skip if participant is the payer
-        if (user.id === expense.paidBy) {
-          return;
-        }
-
-        const msElapsed = now.getTime() - expense.createdAt.getTime();
-        const daysElapsed = Math.floor(msElapsed / (1000 * 60 * 60 * 24));
-
-        const dayOffset = getReminderDayOffset(daysElapsed);
-        if (dayOffset === null) {
-          return;
-        }
-
-        // Check if reminder already sent for this day offset
-        const existing = await db.paymentReminder.findUnique({
-          where: {
-            expenseId_userId_dayOffset: {
-              expenseId: expense.id,
-              userId: user.id,
-              dayOffset,
-            },
-          },
-        });
-        if (existing) {
-          return;
-        }
-
-        const { toUIString } = getCurrencyHelpers({
-          currency: isCurrencyCode(expense.currency) ? expense.currency : 'USD',
-        });
-        const amountStr = toUIString(expense.amount);
-        const payerName = expense.paidByUser?.name ?? expense.paidByUser?.email ?? 'Someone';
-
-        const pushContent = getReminderContent(payerName, expense.name, amountStr, daysElapsed);
-
-        // Send push notification
-        await sendPushNotificationToUsers([user.id], {
-          ...pushContent,
-          data: { url: `/expenses/${expense.id}` },
-        });
-
-        // Send email on day 10+
-        if (daysElapsed >= 10 && user.email) {
-          const appUrl = process.env.NEXTAUTH_URL ?? '';
-          await sendPaymentReminderEmail(user.email, {
-            recipientName: user.name ?? user.email,
-            payerName,
-            expenseName: expense.name,
-            amount: amountStr,
-            expenseUrl: `${appUrl}/expenses/${expense.id}`,
-            daysOutstanding: daysElapsed,
-          });
-        }
-
-        // Record reminder sent
-        await db.paymentReminder.create({
-          data: {
-            expenseId: expense.id,
-            userId: user.id,
-            dayOffset,
-          },
-        });
-      }),
-    );
+    await sendDuePaymentReminders();
   } catch (e) {
     console.error('Error checking payment reminders', e);
   } finally {

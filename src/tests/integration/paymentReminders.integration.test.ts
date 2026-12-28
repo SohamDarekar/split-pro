@@ -1,0 +1,172 @@
+import type { sendDuePaymentReminders as SendDuePaymentReminders } from '~/server/api/services/notificationService';
+import { sendPaymentReminderEmail } from '~/server/mailer';
+import { pushNotification } from '~/server/notification';
+import { env } from '~/env';
+
+import { db } from './database';
+import { expenseInput, testScenario } from './factories';
+import { callerFor } from './trpc';
+
+jest.mock('~/server/mailer', () => ({ sendPaymentReminderEmail: jest.fn() }));
+jest.mock('~/server/notification', () => ({ pushNotification: jest.fn() }));
+
+// The shared setup replaces the notification service; this suite tests the real one
+const { sendDuePaymentReminders } = jest.requireActual<{
+  sendDuePaymentReminders: typeof SendDuePaymentReminders;
+}>('~/server/api/services/notificationService');
+
+const CREATED = new Date('2026-03-01T00:00:00Z');
+const onDay = (day: number) => new Date(CREATED.getTime() + day * 86_400_000);
+
+const pushes = () =>
+  jest.mocked(pushNotification).mock.calls.map(([subscription, { title, message }]) => ({
+    userId: Number(subscription),
+    text: `${title} ${message}`,
+  }));
+const emails = () => jest.mocked(sendPaymentReminderEmail).mock.calls;
+
+/** Owner paid 30.00 for three people, so the other two owe 10.00 each. */
+const reminderScenario = async () => {
+  const scenario = await testScenario();
+  const { owner, member, outsider, group } = scenario;
+  const users = [owner, member, outsider];
+  await callerFor(owner.id).group.addMembers({ groupId: group.id, userIds: [outsider.id] });
+  await db.pushNotification.createMany({
+    data: users.map(({ id }) => ({
+      userId: id,
+      endpoint: `https://push.example.test/${id}`,
+      subscription: `${id}`,
+    })),
+  });
+  const input = {
+    ...expenseInput(owner.id, member.id, { groupId: group.id, amount: 3000n }),
+    participants: [
+      { userId: owner.id, amount: 2000n },
+      { userId: member.id, amount: -1000n },
+      { userId: outsider.id, amount: -1000n },
+    ],
+  };
+  const add = async (expense: typeof input) => {
+    const [created] = await callerFor(owner.id).expense.addOrEditExpense(expense);
+    await db.expense.update({ where: { id: created!.id }, data: { createdAt: CREATED } });
+    return created!.id;
+  };
+  return { ...scenario, input, add };
+};
+
+describe('payment reminders', () => {
+  beforeEach(() => {
+    jest.mocked(pushNotification).mockResolvedValue({ ok: true });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  describe.each(['accumulated', 'per_expense'] as const)('In %s mode', (mode) => {
+    beforeEach(() => {
+      jest.replaceProperty(env, 'SETTLEMENT_MODE', mode);
+    });
+
+    it('should quote each person their own share by push and email', async () => {
+      const { add, input, member, outsider } = await reminderScenario();
+      await add(input);
+      await sendDuePaymentReminders(onDay(10));
+      expect(new Set(pushes().map(({ userId }) => userId))).toEqual(
+        new Set([member.id, outsider.id]),
+      );
+      pushes().forEach(({ text }) => {
+        expect(text).toContain('$10');
+        expect(text).not.toContain('$30');
+      });
+      expect(emails()).toHaveLength(2);
+      emails().forEach(([, details]) => expect(details.share).toBe('$10'));
+    });
+
+    it('should follow the schedule, once a day, and stay daily after day 30', async () => {
+      const { add, input } = await reminderScenario();
+      await add(input);
+      // Each day depends on what earlier days recorded
+      // oxlint-disable no-await-in-loop
+      const days: number[] = [];
+      for (let day = 0; day <= 40; day++) {
+        const before = pushes().length;
+        await sendDuePaymentReminders(onDay(day));
+        await sendDuePaymentReminders(onDay(day));
+        const sent = pushes().length - before;
+        expect([0, 2]).toContain(sent);
+        if (0 < sent) {
+          days.push(day);
+        }
+      }
+      // oxlint-enable no-await-in-loop
+      expect(days).toEqual([
+        1, 3, 5, 7, 10, 15, 20, 25, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
+      ]);
+    });
+
+    it('should never remind someone who is owed a refund', async () => {
+      const { add, input } = await reminderScenario();
+      await add({
+        ...input,
+        amount: -input.amount,
+        participants: input.participants.map((p) => ({ ...p, amount: -p.amount })),
+      });
+      await sendDuePaymentReminders(onDay(35));
+      expect(pushes()).toEqual([]);
+      expect(emails()).toEqual([]);
+    });
+
+    it('should not remind or name people with a deleted account', async () => {
+      const { add, input, member, owner } = await reminderScenario();
+      await add(input);
+      await db.user.update({ where: { id: member.id }, data: { deletedAt: new Date() } });
+      await sendDuePaymentReminders(onDay(1));
+      expect(pushes().map(({ userId }) => userId)).not.toContain(member.id);
+      expect(pushes()).toHaveLength(1);
+      await db.user.update({ where: { id: owner.id }, data: { deletedAt: new Date() } });
+      await sendDuePaymentReminders(onDay(3));
+      expect(pushes()).toHaveLength(1);
+    });
+  });
+
+  describe('Skipping people who no longer owe the payer', () => {
+    it('should stop once the share is paid in per_expense mode', async () => {
+      jest.replaceProperty(env, 'SETTLEMENT_MODE', 'per_expense');
+      const { add, input, member, outsider } = await reminderScenario();
+      const expenseId = await add(input);
+      await callerFor(member.id).expense.settleExpenseForUser({ expenseId, userId: member.id });
+      await sendDuePaymentReminders(onDay(1));
+      expect(pushes().map(({ userId }) => userId)).toEqual([outsider.id]);
+    });
+
+    it('should stop once the balance is paid in accumulated mode', async () => {
+      const { add, input, owner, member, outsider, group } = await reminderScenario();
+      await add(input);
+      const pay = async (amount: bigint) =>
+        callerFor(member.id).expense.addOrEditExpense({
+          ...expenseInput(member.id, owner.id, { groupId: group.id, amount }),
+          splitType: 'SETTLEMENT',
+          participants: [
+            { userId: member.id, amount },
+            { userId: owner.id, amount: -amount },
+          ],
+        });
+      await pay(400n);
+      await sendDuePaymentReminders(onDay(1));
+      expect(pushes().map(({ userId }) => userId)).toContain(member.id);
+      jest.mocked(pushNotification).mockClear();
+      await pay(600n);
+      await sendDuePaymentReminders(onDay(3));
+      expect(pushes().map(({ userId }) => userId)).toEqual([outsider.id]);
+    });
+
+    it('should still remind about each expense in per_expense mode when debts would cancel out', async () => {
+      jest.replaceProperty(env, 'SETTLEMENT_MODE', 'per_expense');
+      const { add, input, owner, member, group } = await reminderScenario();
+      await add(input);
+      await callerFor(member.id).expense.addOrEditExpense(
+        expenseInput(member.id, owner.id, { groupId: group.id, amount: 9000n }),
+      );
+      await sendDuePaymentReminders(onDay(1));
+      expect(pushes().map(({ userId }) => userId)).toContain(member.id);
+    });
+  });
+});

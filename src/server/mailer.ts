@@ -94,7 +94,8 @@ interface PaymentReminderDetails {
   recipientName: string;
   payerName: string;
   expenseName: string;
-  amount: string;
+  /** What the recipient owes, never the full amount of the bill. */
+  share: string;
   daysOutstanding: number;
 }
 
@@ -102,45 +103,45 @@ const getPaymentReminderCopy = ({
   recipientName,
   payerName,
   expenseName,
-  amount,
+  share,
   daysOutstanding,
 }: PaymentReminderDetails) => {
   if (daysOutstanding <= 3) {
     return {
-      subject: `Friendly reminder: ${payerName} paid ${amount} for "${expenseName}"`,
+      subject: `Friendly reminder: ${payerName} paid for "${expenseName}", your share is ${share}`,
       greeting: `Hey ${recipientName},`,
-      body: `Just a quick heads-up — ${payerName} covered ${amount} for "${expenseName}" ${daysOutstanding === 1 ? 'yesterday' : `${daysOutstanding} days ago`} and hasn't been reimbursed yet.\n\nWhenever you get a chance, it would be great if you could settle up!`,
+      body: `Just a quick heads-up — ${payerName} covered "${expenseName}" ${daysOutstanding === 1 ? 'yesterday' : `${daysOutstanding} days ago`} and hasn't been reimbursed for your share of ${share} yet.\n\nWhenever you get a chance, it would be great if you could settle up!`,
       closing: `No rush, but sooner is always appreciated.\n\nCheers,\nSplitPro Team`,
     };
   }
   if (daysOutstanding <= 7) {
     return {
-      subject: `Reminder: You owe ${payerName} ${amount} for "${expenseName}"`,
+      subject: `Reminder: You owe ${payerName} ${share} for "${expenseName}"`,
       greeting: `Hi ${recipientName},`,
-      body: `This is a gentle reminder that ${payerName} paid ${amount} for "${expenseName}" ${daysOutstanding} days ago and is still waiting to be reimbursed.\n\nPlease take a moment to settle this when you can.`,
+      body: `This is a gentle reminder that ${payerName} paid for "${expenseName}" ${daysOutstanding} days ago and is still waiting for your share of ${share}.\n\nPlease take a moment to settle this when you can.`,
       closing: `Thanks for your attention to this.\n\nBest,\nSplitPro Team`,
     };
   }
   if (daysOutstanding < 10) {
     return {
-      subject: `Action needed: Reimburse ${payerName} ${amount} for "${expenseName}"`,
+      subject: `Action needed: Reimburse ${payerName} ${share} for "${expenseName}"`,
       greeting: `Hi ${recipientName},`,
-      body: `A week has passed since ${payerName} paid ${amount} for "${expenseName}" on your behalf. This balance is still outstanding.\n\nWe kindly ask that you settle this payment at your earliest convenience.`,
+      body: `A week has passed since ${payerName} paid for "${expenseName}" on your behalf. Your share of ${share} is still outstanding.\n\nWe kindly ask that you settle this payment at your earliest convenience.`,
       closing: `Please don't delay further.\n\nRegards,\nSplitPro Team`,
     };
   }
   if (daysOutstanding < 20) {
     return {
-      subject: `Overdue: ${amount} owed to ${payerName} for "${expenseName}"`,
+      subject: `Overdue: ${share} owed to ${payerName} for "${expenseName}"`,
       greeting: `Hi ${recipientName},`,
-      body: `${payerName} paid ${amount} for "${expenseName}" ${daysOutstanding} days ago. This payment is now significantly overdue.\n\nWe strongly urge you to reimburse ${payerName} immediately. Leaving payments unresolved for this long puts a strain on your shared finances.`,
+      body: `${payerName} paid for "${expenseName}" ${daysOutstanding} days ago. Your share of ${share} is now significantly overdue.\n\nWe strongly urge you to reimburse ${payerName} immediately. Leaving payments unresolved for this long puts a strain on your shared finances.`,
       closing: `Please settle this today.\n\nSplitPro Team`,
     };
   }
   return {
-    subject: `URGENT: ${daysOutstanding}-day overdue payment of ${amount} to ${payerName}`,
+    subject: `URGENT: ${daysOutstanding}-day overdue payment of ${share} to ${payerName}`,
     greeting: `${recipientName},`,
-    body: `${payerName} paid ${amount} for "${expenseName}" ${daysOutstanding} days ago. This debt is seriously overdue and has not been addressed.\n\nYou must settle this payment immediately. ${payerName} has been waiting ${daysOutstanding} days for reimbursement — this is unacceptable and damaging to your relationship.`,
+    body: `${payerName} paid for "${expenseName}" ${daysOutstanding} days ago. Your share of ${share} is seriously overdue and has not been addressed.\n\nYou must settle this payment immediately. ${payerName} has been waiting ${daysOutstanding} days for reimbursement — this is unacceptable and damaging to your relationship.`,
     closing: `Settle this now.\n\nSplitPro Team`,
   };
 };
@@ -151,7 +152,8 @@ export async function sendPaymentReminderEmail(
     recipientName: string;
     payerName: string;
     expenseName: string;
-    amount: string;
+    /** What the recipient owes, never the full amount of the bill. */
+    share: string;
     expenseUrl: string;
     daysOutstanding: number;
   },
