@@ -21,13 +21,15 @@ import { isCurrencyCode } from '~/lib/currency';
 // Helper to transform balances object to array format
 function transformBalances(balances: Record<string, bigint>) {
   return Object.entries(balances)
-    .filter(([_, amount]) => 0n !== amount)
+    .filter(([, amount]) => 0n !== amount)
     .map(([currency, amount]) => ({ currency, amount }));
 }
 
 const BalancePage: NextPageWithUser = () => {
   const { t } = useTranslation();
   const groupQuery = api.group.getAllGroupsWithBalances.useQuery();
+  const settlementModeQuery = api.expense.getSettlementMode.useQuery();
+  const showBalance = 'accumulated' === settlementModeQuery.data?.mode;
   const archivedGroupQuery = api.group.getAllGroupsWithBalances.useQuery({ getArchived: true });
   const setGroupDefaultCurrency = useCurrencyPreferenceStore((s) => s.setGroupDefaultCurrency);
 
@@ -42,10 +44,12 @@ const BalancePage: NextPageWithUser = () => {
   const actions = useMemo(
     () => (
       <CreateGroup>
-        <PlusIcon className="text-primary h-6 w-6" />
+        <Button variant="ghost" size="icon" aria-label={t('group_details.create_group.title')}>
+          <PlusIcon />
+        </Button>
       </CreateGroup>
     ),
-    [],
+    [t],
   );
 
   return (
@@ -73,6 +77,7 @@ const BalancePage: NextPageWithUser = () => {
                   id={g.id}
                   entity={g}
                   balances={transformBalances(g.balances)}
+                  showBalance={showBalance}
                 />
               ))}
 
@@ -86,7 +91,7 @@ const BalancePage: NextPageWithUser = () => {
                     <AccordionContent>
                       <div className="mt-7 flex flex-col gap-8">
                         {archivedGroupQuery.data.map((g) => (
-                          <BalanceEntry key={g.id} id={g.id} entity={g} />
+                          <BalanceEntry key={g.id} id={g.id} entity={g} showBalance={showBalance} />
                         ))}
                       </div>
                     </AccordionContent>

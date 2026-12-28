@@ -1,3 +1,4 @@
+/* oxlint-disable no-underscore-dangle -- Prisma's generated aggregate API uses the `_count` field name. */
 import type { GetServerSideProps } from 'next';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -12,10 +13,61 @@ import {
   AdminTextButton,
   ConfirmAction,
 } from '~/components/Admin/AdminLayout';
+import { useTranslationWithUtils } from '~/hooks/useTranslationWithUtils';
 import { getServerAuthSession } from '~/server/auth';
 import { type NextPageWithUser } from '~/types';
 import { api } from '~/utils/api';
 import { customServerSideTranslations } from '~/utils/i18n/server';
+
+const DeleteUserAction: React.FC<{
+  userId: number;
+  name: string;
+  disabled: boolean;
+  onConfirm: () => void;
+}> = ({ userId, name, disabled, onConfirm }) => {
+  const { displayName, getCurrencyHelpersCached } = useTranslationWithUtils();
+  const [open, setOpen] = useState(false);
+  const debtsQuery = api.admin.getUserOutstandingDebts.useQuery(
+    { userId },
+    { enabled: open, staleTime: 0 },
+  );
+  const debts = debtsQuery.data;
+
+  const describe = () => {
+    if (debtsQuery.isError) {
+      return 'Could not check outstanding balances. Try again.';
+    }
+    if (!debts || debtsQuery.isFetching) {
+      return 'Checking outstanding balances…';
+    }
+    if (0 === debts.length) {
+      return `${name} will be signed out for good and their personal details removed. Shared expenses stay, shown as a deleted user.`;
+    }
+    return (
+      <>
+        {name} still has outstanding balances. Settle these first:
+        {debts.map(({ debtor, creditor, currency, amount }) => (
+          <span key={`${debtor.id}-${creditor.id}-${currency}`} className="mt-1 block">
+            {displayName(debtor)} owes {displayName(creditor)}{' '}
+            {getCurrencyHelpersCached(currency).toUIString(amount)}
+          </span>
+        ))}
+      </>
+    );
+  };
+
+  return (
+    <ConfirmAction
+      label="Delete"
+      title="Delete user"
+      description={describe()}
+      disabled={disabled}
+      blocked={!debts || debtsQuery.isFetching || 0 < debts.length}
+      onOpenChange={setOpen}
+      onConfirm={onConfirm}
+    />
+  );
+};
 
 const AdminUsersPage: NextPageWithUser = () => {
   const [search, setSearch] = useState('');
@@ -75,7 +127,7 @@ const AdminUsersPage: NextPageWithUser = () => {
                   groups · {user.currency}
                 </div>
               </div>
-              <div className="flex flex-wrap gap-4">
+              <div className="flex flex-wrap gap-2">
                 {!user.emailVerified && user.email ? (
                   <AdminTextButton
                     disabled={resendVerification.isPending}
@@ -90,9 +142,9 @@ const AdminUsersPage: NextPageWithUser = () => {
                 >
                   {user.isAdmin ? 'Remove admin' : 'Make admin'}
                 </AdminTextButton>
-                <ConfirmAction
-                  label="Delete"
-                  confirmLabel="Delete user"
+                <DeleteUserAction
+                  userId={user.id}
+                  name={user.name ?? user.email ?? `#${user.id}`}
                   disabled={deleteUser.isPending}
                   onConfirm={() => deleteUser.mutate({ userId: user.id })}
                 />
@@ -117,7 +169,7 @@ const AdminUsersPage: NextPageWithUser = () => {
 AdminUsersPage.auth = true;
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
-  const session = await getServerAuthSession(context as any);
+  const session = await getServerAuthSession(context);
   if (!session?.user?.isAdmin) {
     return { redirect: { destination: '/account', permanent: false } };
   }

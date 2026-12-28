@@ -2,12 +2,23 @@ import { TRPCError } from '@trpc/server';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
 
+import { computeMemberTotals, currenciesByUse } from '~/lib/groupStatistics';
 import { simplifyDebts } from '~/lib/simplify';
-import { createTRPCRouter, groupProcedure, protectedProcedure } from '~/server/api/trpc';
+import { NON_SPENDING_SPLIT_TYPES } from '~/lib/splitTypes';
+import {
+  balanceProcedure,
+  createTRPCRouter,
+  groupBalanceProcedure,
+  groupProcedure,
+  protectedProcedure,
+} from '~/server/api/trpc';
 import { sendGroupSimplifyDebtsToggleNotification } from '~/server/api/services/notificationService';
+import {
+  getOutstandingUserIds,
+  getUnsettledUserIds,
+  isPerExpenseMode,
+} from '~/server/api/services/outstandingService';
 import { SplitType } from '@prisma/client';
-import { db } from '~/server/db';
-import { env } from '~/env';
 import {
   defaultSplitInputSchema,
   deserializeDefaultSplit,
@@ -16,50 +27,11 @@ import {
 } from '~/lib/defaultSplit';
 
 /**
- * In per_expense mode, checks whether any non-payer participants remain
- * unsettled in the given group.
- * Mirrors the BalanceView implicit exclusion of payer rows (userId != paidBy).
+ * Method record for `groupRouter`, exported so the public API router
+ * (`~/server/api/apiRouter`) can mount a curated subset of the same procedures
+ * without duplicating them.
  */
-async function hasUnsettledParticipants(groupId: number): Promise<boolean> {
-  const rows = await db.$queryRaw<[{ exists: boolean }]>`
-    SELECT EXISTS (
-      SELECT 1
-      FROM "ExpenseParticipant" ep
-      JOIN "Expense" e ON ep."expenseId" = e.id
-      WHERE e."groupId" = ${groupId}
-        AND e."deletedAt" IS NULL
-        AND e."splitType" NOT IN ('SETTLEMENT', 'CURRENCY_CONVERSION')
-        AND ep."settledAt" IS NULL
-        AND ep."userId" != e."paidBy"
-    )
-  `;
-  return rows[0]?.exists ?? false;
-}
-
-/**
- * In per_expense mode, returns ids of users with an outstanding share in the group:
- * debtors with an unsettled share, and payers still waiting on one.
- */
-export async function getUnsettledUserIds(groupId: number): Promise<number[]> {
-  const rows = await db.$queryRaw<{ userId: number }[]>`
-    SELECT DISTINCT u."userId"
-    FROM (
-      SELECT ep."userId", e."paidBy"
-      FROM "ExpenseParticipant" ep
-      JOIN "Expense" e ON ep."expenseId" = e.id
-      WHERE e."groupId" = ${groupId}
-        AND e."deletedAt" IS NULL
-        AND e."splitType" NOT IN ('SETTLEMENT', 'CURRENCY_CONVERSION')
-        AND ep."settledAt" IS NULL
-        AND ep."userId" != e."paidBy"
-        AND ep.amount != 0
-    ) unsettled
-    CROSS JOIN LATERAL (VALUES (unsettled."userId"), (unsettled."paidBy")) AS u("userId")
-  `;
-  return rows.map((r) => r.userId);
-}
-
-export const groupRouter = createTRPCRouter({
+export const groupMethods = {
   create: protectedProcedure
     .input(z.object({ name: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
@@ -92,15 +64,28 @@ export const groupRouter = createTRPCRouter({
                 user: true,
               },
             },
+            groupDefaultSplit: true,
           },
         },
       },
     });
 
-    return groups;
+    return groups.map((groupUser) =>
+      Object.assign(groupUser, {
+        group: {
+          ...groupUser.group,
+          defaultSplit: groupUser.group.groupDefaultSplit
+            ? parseSerializedDefaultSplit(
+                groupUser.group.groupDefaultSplit.splitType,
+                groupUser.group.groupDefaultSplit.shares,
+              )
+            : null,
+        },
+      }),
+    );
   }),
 
-  getAllGroupsWithBalances: protectedProcedure
+  getAllGroupsWithBalances: balanceProcedure
     .input(z.object({ getArchived: z.boolean() }).optional())
     .query(async ({ ctx, input }) => {
       const groups = await ctx.db.groupUser.findMany({
@@ -138,16 +123,13 @@ export const groupRouter = createTRPCRouter({
         // In per_expense mode, cross-expense netting is disabled; return empty balances
         const balances: Record<string, bigint> = {};
 
-        if (env.SETTLEMENT_MODE !== 'per_expense') {
+        if (!isPerExpenseMode()) {
           for (const balance of g.group.groupBalances) {
             balances[balance.currency] = (balances[balance.currency] ?? 0n) + balance.amount;
           }
         }
 
-        return {
-          ...g.group,
-          balances,
-        };
+        return Object.assign(g.group, { balances });
       });
 
       return groupsWithBalances;
@@ -178,12 +160,24 @@ export const groupRouter = createTRPCRouter({
       return group;
     }),
 
-  getGroupDetails: groupProcedure.query(async ({ input, ctx }) => {
+  getGroupDetails: groupBalanceProcedure.query(async ({ input, ctx }) => {
     const group = await ctx.db.group.findUnique({
       where: {
         id: input.groupId,
       },
       include: {
+        expenses: {
+          where: {
+            deletedBy: null,
+            OR: [
+              { splitType: { not: SplitType.CURRENCY_CONVERSION } },
+              { conversionToId: { not: null } },
+            ],
+          },
+          orderBy: [{ expenseDate: 'asc' }, { id: 'asc' }],
+          take: 1,
+          select: { createdAt: true },
+        },
         groupUsers: {
           include: {
             user: true,
@@ -218,11 +212,13 @@ export const groupRouter = createTRPCRouter({
       );
 
     // BalanceView ignores settledAt, so per_expense mode needs its own outstanding check
-    const unsettledUserIds =
-      'per_expense' === env.SETTLEMENT_MODE ? await getUnsettledUserIds(group.id) : null;
+    const unsettledUserIds = isPerExpenseMode()
+      ? await getUnsettledUserIds(ctx.db, group.id)
+      : null;
 
     return {
       ...group,
+      groupBalances: isPerExpenseMode() ? [] : group.groupBalances,
       guestUsers,
       unsettledUserIds,
       defaultSplit,
@@ -238,13 +234,52 @@ export const groupRouter = createTRPCRouter({
       where: {
         groupId: input.groupId,
         deletedAt: null,
-        splitType: {
-          not: SplitType.SETTLEMENT,
-        },
+        splitType: { notIn: [...NON_SPENDING_SPLIT_TYPES] },
       },
     });
 
     return totals;
+  }),
+
+  getGroupMemberTotals: groupProcedure.query(async ({ input, ctx }) => {
+    const expenses = await ctx.db.expense.findMany({
+      where: {
+        groupId: input.groupId,
+        deletedAt: null,
+        splitType: { notIn: [...NON_SPENDING_SPLIT_TYPES] },
+      },
+      select: {
+        paidBy: true,
+        currency: true,
+        amount: true,
+        expenseParticipants: { select: { userId: true, amount: true } },
+      },
+    });
+
+    const totals = computeMemberTotals(expenses);
+    const groupUsers = await ctx.db.groupUser.findMany({
+      where: { groupId: input.groupId },
+      select: { userId: true },
+    });
+    // Current members are always listed; former members only when they have expenses.
+    const userIds = new Set([
+      ...groupUsers.map(({ userId }) => userId),
+      ...totals.map((total) => total.userId),
+    ]);
+    const users = await ctx.db.user.findMany({
+      where: { id: { in: [...userIds] } },
+      select: { id: true, name: true, email: true, image: true, deletedAt: true },
+    });
+
+    return {
+      currencies: currenciesByUse(expenses),
+      members: users.map((user) => ({
+        user,
+        totals: totals
+          .filter((total) => total.userId === user.id)
+          .map(({ currency, paid, share }) => ({ currency, paid, share })),
+      })),
+    };
   }),
 
   addMembers: groupProcedure
@@ -338,21 +373,9 @@ export const groupRouter = createTRPCRouter({
         });
       }
 
-      let hasOutstandingBalance: boolean;
-
-      if (env.SETTLEMENT_MODE === 'per_expense') {
-        hasOutstandingBalance = (await getUnsettledUserIds(input.groupId)).includes(userId);
-      } else {
-        const groupBalances = await ctx.db.balanceView.findMany({
-          where: { groupId: input.groupId },
-        });
-        const finalGroupBalances = group.simplifyDebts
-          ? simplifyDebts(groupBalances)
-          : groupBalances;
-        hasOutstandingBalance = finalGroupBalances.some(
-          (b) => b.userId === userId && 0n !== b.amount,
-        );
-      }
+      const hasOutstandingBalance = (
+        await getOutstandingUserIds(ctx.db, input.groupId, group.simplifyDebts)
+      ).includes(userId);
 
       if (hasOutstandingBalance) {
         throw new TRPCError({
@@ -485,16 +508,8 @@ export const groupRouter = createTRPCRouter({
 
       // Only check balances when archiving (not when unarchiving)
       if (isArchiving) {
-        let hasOutstanding: boolean;
-
-        if (env.SETTLEMENT_MODE === 'per_expense') {
-          hasOutstanding = await hasUnsettledParticipants(input.groupId);
-        } else {
-          if (group?.simplifyDebts) {
-            group.groupBalances = simplifyDebts(group.groupBalances);
-          }
-          hasOutstanding = group.groupBalances.some((b) => 0n !== b.amount);
-        }
+        const hasOutstanding =
+          0 < (await getOutstandingUserIds(ctx.db, input.groupId, group.simplifyDebts)).length;
 
         if (hasOutstanding) {
           throw new TRPCError({
@@ -533,16 +548,8 @@ export const groupRouter = createTRPCRouter({
         throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Only creator can delete the group' });
       }
 
-      let hasOutstanding: boolean;
-
-      if (env.SETTLEMENT_MODE === 'per_expense') {
-        hasOutstanding = await hasUnsettledParticipants(input.groupId);
-      } else {
-        if (group?.simplifyDebts) {
-          group.groupBalances = simplifyDebts(group.groupBalances);
-        }
-        hasOutstanding = group?.groupBalances.some((b) => 0n !== b.amount) ?? false;
-      }
+      const hasOutstanding =
+        0 < (await getOutstandingUserIds(ctx.db, input.groupId, group.simplifyDebts)).length;
 
       if (hasOutstanding) {
         throw new TRPCError({
@@ -559,6 +566,8 @@ export const groupRouter = createTRPCRouter({
 
       return group;
     }),
-});
+};
+
+export const groupRouter = createTRPCRouter(groupMethods);
 
 export type GroupRouter = typeof groupRouter;

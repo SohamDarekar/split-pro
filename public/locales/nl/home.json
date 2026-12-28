@@ -1,24 +1,28 @@
 {
   "features": {
-    "bank_connection": {
-      "description": "",
-      "title": ""
-    },
     "currency_conversion": {
-      "description": "Converteer snel tussen verschillende valuta's met behulp van actuele of historische wisselkoersen.",
+      "description": "Zet snel om tussen verschillende valuta met behulp van actuele of historische wisselkoersen",
       "title": "Valutaomrekening"
     },
+    "recurring_transactions": {
+      "description": "Stel automatisch terugkerende kosten in voor huur, abonnementen, of andere regelmatig gedeelde kosten",
+      "title": "Terugkerende transacties"
+    },
     "debt_simplification": {
-      "description": "",
-      "title": ""
+      "description": "Vereenvoudig automatisch groepsuitgaven om het aantal verrichtingen tussen vrienden te verminderen",
+      "title": "Vereenvoudig schulden"
     },
     "groups_and_friends": {
       "description": "Kan meerdere groepen creëren of meteen een saldo toevoegen. Alles wordt samengevoegd",
       "title": "Groepen en Vrienden"
     },
     "i18": {
-      "description": "",
-      "title": ""
+      "description": "Beschikbaar in meerdere talen zodat het delen van onkosten wereldwijd mogelijk is",
+      "title": "Internationalisering"
+    },
+    "bank_connection": {
+      "title": "Bank connectie",
+      "description": "Voeg uitgaven sneller toe via een integratie met de api voor bankrekeningtransacties van GoCardless of Plaid"
     },
     "import_splitwise": {
       "description": "Saldos hoeven niet handmatig gemigreerd te worden. Je kan gebruikers en groepen importeren van Splitwise",
@@ -38,11 +42,7 @@
     },
     "pwa_support": {
       "description": "Hou je van mobiele apps? We steunen je hierin. Installeer het als een PWA en je merkt geen verschil!",
-      "title": "PWA support"
-    },
-    "recurring_transactions": {
-      "description": "Stel automatisch terugkerende kosten in voor huur, abonnementen, of andere regelmatig gedeelde kosten",
-      "title": "Terugkerende transacties"
+      "title": "PWA ondersteuning"
     },
     "title": "Functies",
     "unequal_split": {
@@ -55,16 +55,14 @@
     }
   },
   "footer": {
-    "built_by": ""
+    "built_by": "Gemaakt door"
   },
   "hero": {
     "add_expense_button": "Voeg Uitgave Toe",
-    "star_github_button": "Star us on github",
-    "subtitle_link": "open source",
-    "subtitle_part1": "Een",
-    "subtitle_part2": "alternatief voor SplitWise",
-    "title_highlight": "gratis",
-    "title_part1": "Deel uitgaven met je vrienden"
+    "star_github_button": "Volg ons op github",
+    "image_alt": "Voorbeeld van de SplitPro-app",
+    "title_rich": "Deel uitgaven met je vrienden, helemaal <highlight>gratis</highlight>.",
+    "subtitle_rich": "Een <sourceLink>open source</sourceLink> alternatief voor SplitWise."
   },
   "meta": {
     "description": "SplitPro: Deel uitgaven gratis met je vrienden",

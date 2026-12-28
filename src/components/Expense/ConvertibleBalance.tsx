@@ -8,7 +8,7 @@ import { useTranslationWithUtils } from '~/hooks/useTranslationWithUtils';
 import { api } from '~/utils/api';
 import { currencyConversion } from '~/utils/numbers';
 
-import { isCurrencyCode } from '~/lib/currency';
+import { DEFAULT_CURRENCY, isCurrencyCode } from '~/lib/currency';
 import { cn } from '~/lib/utils';
 import { SHOW_ALL_VALUE, useCurrencyPreferenceStore } from '~/store/currencyPreferenceStore';
 import { Button } from '../ui/button';
@@ -25,6 +25,7 @@ interface ConvertibleBalanceProps {
   forceShowButton?: boolean;
   withText?: boolean;
   entityId?: number;
+  entityType?: 'group';
 }
 
 export const ConvertibleBalance: React.FC<ConvertibleBalanceProps> = ({
@@ -35,6 +36,7 @@ export const ConvertibleBalance: React.FC<ConvertibleBalanceProps> = ({
   forceShowButton = false,
   withText = false,
   entityId,
+  entityType,
 }) => {
   const { t } = useTranslationWithUtils();
   const [open, setOpen] = useState(false);
@@ -43,7 +45,7 @@ export const ConvertibleBalance: React.FC<ConvertibleBalanceProps> = ({
 
   const userDefaultCurrency = useCurrencyPreferenceStore((s) => s.userDefaultCurrency);
   const groupDefaultCurrency = useCurrencyPreferenceStore((s) =>
-    entityId ? s.groupDefaultCurrencies[entityId] : null,
+    entityId && entityType === 'group' ? s.groupDefaultCurrencies[entityId] : null,
   );
 
   // Available currencies from balances
@@ -60,14 +62,16 @@ export const ConvertibleBalance: React.FC<ConvertibleBalanceProps> = ({
     return res;
   }, [userDefaultCurrency, groupDefaultCurrency, overrideCurrencies, balances]);
 
-  const sessionPreference = useCurrencyPreferenceStore((s) => s.getPreference(entityId));
+  const sessionPreference = useCurrencyPreferenceStore((s) =>
+    s.getPreference(entityId, entityType),
+  );
   const setSelectedCurrency = useCurrencyPreferenceStore(
     (s) => (preference?: string) => s.setPreference(entityId, preference),
   );
   const clearPreference = useCurrencyPreferenceStore((s) => s.clearPreference);
 
   const selectedCurrency = useCurrencyPreferenceStore((s) => {
-    const preference = s.getPreference(entityId);
+    const preference = s.getPreference(entityId, entityType);
     if (preference === SHOW_ALL_VALUE || availableCurrencies.includes(preference ?? '')) {
       return preference;
     } else {
@@ -86,7 +90,7 @@ export const ConvertibleBalance: React.FC<ConvertibleBalanceProps> = ({
     }
   }, [clearPreference, entityId, sessionPreference]);
 
-  const currentDate = useMemo(() => new Date(), []);
+  const [currentDate] = useState(() => new Date());
 
   const ratesQuery = api.expense.getBatchCurrencyRates.useQuery(
     {
@@ -160,10 +164,8 @@ export const ConvertibleBalance: React.FC<ConvertibleBalanceProps> = ({
     return total;
   }, [shouldShowAll, balances, ratesQuery, selectedCurrency, t, setSelectedCurrency]);
 
-  console.log(selectedCurrency, groupDefaultCurrency);
-
   if (0 === balances.length) {
-    return <AmountDisplay className={className} amount={0n} currency="AUD" />;
+    return <AmountDisplay className={className} amount={0n} currency={DEFAULT_CURRENCY} />;
   }
 
   // If only one currency, no conversion needed, unless different preference exists
@@ -279,7 +281,7 @@ const AmountDisplay: React.FC<{
             className,
           )}
         >
-          {t('actors.you')} {t(`ui.expense.you.${isPositive ? 'lent' : 'owe'}`)}
+          {t(`ui.expense.statements.${isPositive ? 'you_lent' : 'you_owe'}`)}
         </div>
       )}
       <span className={cn(isPositive ? 'text-positive' : 'text-negative', className)}>

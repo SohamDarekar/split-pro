@@ -1,10 +1,33 @@
 {
   "account": {
+    "api_keys": {
+      "copy_now_notice": "Zkopírujte si klíč nyní – už se znovu nezobrazí.",
+      "create": "Vytvořit",
+      "description": "Použijte klíče API pro přístup k API SplitPro. Klíč odešlete jako",
+      "docs_prefix": "Dokumentace je na",
+      "empty": "Zatím žádné klíče API.",
+      "expires_hint": "Platnost končí na konci dne ve vašem místním časovém pásmu.",
+      "expires_label": "Platnost do (volitelné)",
+      "expires_on": "platí do {date}",
+      "last_used": "použito {date}",
+      "messages": {
+        "copied": "Zkopírováno do schránky",
+        "copy_failed": "Kopírování se nezdařilo",
+        "create_failed": "Vytvoření klíče API se nezdařilo",
+        "name_required": "Zadejte prosím název klíče",
+        "revoke_failed": "Zrušení klíče API se nezdařilo"
+      },
+      "name_label": "Název nového klíče",
+      "name_placeholder": "např. Actual Budget",
+      "never_used": "nikdy nepoužito",
+      "title": "Klíče API"
+    },
     "change_language": "Změnit jazyk",
     "change_language_details": {
       "messages": {
         "language_changed": "Změna jazyka byla úspěšná"
       },
+      "no_language_found": "Jazyk nenalezen.",
       "placeholder": "Vyberte jazyk",
       "title": "Vyberte jazyk"
     },
@@ -14,9 +37,20 @@
       "description": "Při vytváření požadavku na podporu zkopírujte následující informace:",
       "git": "Git",
       "new_version_available": "Je k dispozici nová verze:",
+      "send_test_notification": "Odeslat testovací oznámení",
+      "test_notification_failed": "Odeslání testovacího oznámení se nezdařilo",
+      "test_notification_sent": "Testovací oznámení odesláno",
       "title": "Informace pro ladění",
       "user_agent": "UserAgent",
       "version": "Verze"
+    },
+    "default_balance_currency": "Výchozí měna zůstatku",
+    "deletion": {
+      "action": "Smazat účet",
+      "confirm": "Trvale smazat účet",
+      "description": "Tuto akci nelze vrátit zpět. Vaše identita a přihlašovací údaje budou odstraněny a na všech zařízeních dojde k odhlášení. Sdílené výdaje, poznámky, účtenky, členství ve skupinách a nevyrovnané zůstatky zůstanou přiřazeny uživateli „Smazaný uživatel“. Osobní údaje uvedené ve sdíleném obsahu zůstanou zachovány. Vlastnictví skupin přejde, pokud je to možné, na jiného dostupného člena. Vámi vytvořené opakované výdaje budou zastaveny. Před pokračováním si můžete na stránce účtu stáhnout svá data ze SplitPro.",
+      "error": "Účet se nepodařilo smazat. Zkuste to prosím znovu.",
+      "title": "Smazat váš účet?"
     },
     "download_app": "Stáhnout aplikaci",
     "download_app_details": {
@@ -28,8 +62,14 @@
     },
     "download_splitpro_data": "Stáhnout data SplitPro",
     "edit_name": {
+      "apply_avatar": "Použít avatara",
+      "avatar_label": "Profilový obrázek",
+      "avatar_preview": "Náhled avatara",
       "placeholder": "Zadejte jméno",
-      "title": "Upravit jméno"
+      "remove_avatar": "Odstranit avatar",
+      "select_avatar": "Vybrat obrázek",
+      "title": "Upravit detaily",
+      "zoom": "Přiblížení"
     },
     "follow_on_x": "Sledujte nás na X",
     "import_from_splitwise": "Import ze Splitwise",
@@ -45,8 +85,8 @@
     },
     "logout": "Odhlásit se",
     "messages": {
-      "submit_error": "Nepodařilo se odeslat zpětnou vazbu",
-      "submit_success": "Zpětná vazba odeslána"
+      "submit_error": "Aktualizace podrobností selhala",
+      "submit_success": "Podrobnosti aktualizovány"
     },
     "notifications": {
       "disable_notification": "Vypnout notifikace",
@@ -58,6 +98,10 @@
     "star_on_github": "Ohodnoťte nás na GitHubu",
     "submit_feedback": "Odeslat zpětnou vazbu",
     "submit_feedback_details": {
+      "messages": {
+        "submit_error": "Odeslání zpětné vazby selhalo",
+        "submit_success": "Zpětná vazba odeslána"
+      },
       "placeholder": "Zadejte vaši zpětnou vazbu",
       "title": "Odeslat zpětnou vazbu"
     },
@@ -82,30 +126,62 @@
     "leave": "Opustit",
     "next": "Další",
     "reconnect": "Znovu připojit",
+    "remind_later": "Připomeň mi to později",
+    "retry": "Zkusit znovu",
     "save": "Uložit",
     "settle_up": "Vyrovnat se",
     "submit": "Odeslat"
   },
+  "activity": {
+    "user_deleted_expense": "{actor, select, you {Vy: smazáno {expense}} other {{user}: smazáno {expense}}}",
+    "user_paid_for_expense": "{user}: zaplaceno {amount} za {expense}",
+    "user_received_for_expense": "{user}: přijato {amount} za {expense}",
+    "you_paid_amount": "Vy: zaplaceno {amount}",
+    "you_paid_for_expense": "Vy: zaplaceno {amount} za {expense}",
+    "you_received_amount": "Vy: přijato {amount}",
+    "you_received_for_expense": "Vy: přijato {amount} za {expense}"
+  },
   "actors": {
     "all": "Vše",
+    "deleted_user": "Smazaný uživatel",
     "friends": "Přátelé",
     "groups": "Skupiny",
-    "members": "Členové",
+    "other_users": "Ostatní uživatelé",
     "owner": "Vlastník",
-    "you": "Vy",
-    "you_accusativus": "Vás",
-    "you_dativus": "Vám"
+    "you": "Vy"
   },
   "auth": {
-    "continue_with": "Pokračovat s {{provider}}",
+    "continue_with": "Pokračovat s {provider}",
     "email_placeholder": "Zadejte váš email",
     "no_providers_configured": "Není nastaven žádný poskytovatel přihlášení",
     "no_providers_instructions": "Abyste se mohli přihlásit, nastavte prosím alespoň jednoho poskytovatele přihlášení. Pro více informací se podívejte na",
     "otp_sent": "Poslali jsme vám email s jednorázovým heslem. Prosím zkontrolujte si přijatou poštu a klikněte na odkaz v emailu pro přihlášení.",
     "send_magic_link": "Poslat magický odkaz",
-    "sending": "Odesílání...",
+    "sending": "Odesílání…",
     "setup_instructions": "Instrukce pro Docker",
     "trouble_logging_in": "Potíže s přihlášením? Kontaktujte"
+  },
+  "balance_list": {
+    "gets": "{receiverRole, select, you {Dostanete {amount} od {payer}} other {{receiver} dostane {amount} od {payerRole, select, you {vás} other {{payer}}}}}",
+    "gets_amount": "{receiverRole, select, you {Dostanete <amount/> od {payer}} other {{receiver} dostane <amount/> od {payerRole, select, you {vás} other {{payer}}}}}",
+    "pays": "{payerRole, select, you {Platíte {amount} pro {receiver}} other {{payer} platí {amount} {receiverRole, select, you {vám} other {pro {receiver}}}}}",
+    "pays_amount": "{payerRole, select, you {Platíte <amount/> pro {receiver}} other {{payer} platí <amount/> {receiverRole, select, you {vám} other {pro {receiver}}}}}"
+  },
+  "balance_summary": {
+    "friend_owes_you": "{friend} vám dluží {amount}",
+    "member_count": "{count, plural, one {# člen} few {# členové} many {# člena} other {# členů}}",
+    "more": "{count, plural, one {# další zůstatek} few {# další zůstatky} many {# dalšího zůstatku} other {# dalších zůstatků}}",
+    "you_owe_friend": "Dlužíte {friend} {amount}"
+  },
+  "balances": {
+    "default_split": {
+      "cleared": "Výchozí rozdělení bylo zrušeno",
+      "configure": "Výchozí rozdělení",
+      "updated": "Výchozí rozdělení bylo aktualizováno"
+    },
+    "user_preferences": {
+      "title": "Předvolby"
+    }
   },
   "bank_transactions": {
     "choose_bank_provider": "Vyberte poskytovatele bankovních služeb",
@@ -119,33 +195,58 @@
     "select_bank_provider": "Zvolte poskytovatele bankovních služeb",
     "to_bank": "do banky"
   },
+  "comments": {
+    "add": "Přidat komentář",
+    "delete": "Smazat",
+    "delete_confirm": "Smazat tento komentář?",
+    "edit": "Upravit",
+    "edit_label": "Upravit komentář",
+    "error": "Komentář se nepodařilo uložit",
+    "initial_label": "Přidat poznámku (volitelné)",
+    "initial_placeholder": "Přidejte podrobnosti k tomuto výdaji…",
+    "placeholder": "Napište komentář…",
+    "post": "Odeslat komentář",
+    "title": "Komentáře"
+  },
   "currency_conversion": {
+    "amount_aria_label": "Množství",
     "amount_to_receive": "Částka k přijetí",
+    "converted_amount_aria_label": "Převedená částka",
     "description": "Převede částku do jiné měny.",
     "exchange_rate": "Směnný kurz",
-    "fetching_rate": "Načítání kurzu...",
+    "fetching_rate": "Načítání kurzu…",
     "rate": "Kurz",
     "success_toast": "Převod měny úspěšně nastaven",
     "title": "Převod měny"
   },
   "errors": {
+    "add_member_failed": "Nepodařilo se přidat člena do skupiny",
     "currency_conversion_error": "Chyba při nastavování převodu měny",
     "currency_conversion_failed": "Měny se nepodařilo převést",
     "currency_conversion_malformed": "Data o převodu měny jsou poškozena",
     "email_invalid": "Email není platný, prosím zkuste přihlášení zopakovat.",
     "email_required": "Email je povinný",
+    "expense_deletion_failed": "Při mazání výdaje došlo k neočekávané chybě.",
+    "expense_invalid_input": "Zkontrolujte prosím údaje o výdaji a zkuste to znovu.",
+    "expense_submission_failed": "Při odesílání výdaje došlo k neočekávané chybě.",
     "feedback_min_length": "Zpětná vazba musí mít alespoň 10 znaků",
     "feedback_required": "Musí být vyplněna zpětná vazba",
+    "friend_deletion_failed": "Nepodařilo se odstranit přítele",
     "group_balances_malformed": "Data o zůstatcích skupiny jsou poškozena. Nahlašte prosím problém, nebo zkuste provést nový výpočet.",
     "group_name_update_failed": "Chyba při aktualizaci jména skupiny",
+    "image_compression_failed": "Komprese obrázku selhala, probíhá pokus o nahrání původního souboru",
     "import_failed": "Chyba při importování souboru",
     "invalid_cron_expression": "Neplatný cron výraz",
-    "invalid_currency_code": "Neplatný kód měny {{code}}",
+    "invalid_currency_code": "Neplatný kód měny {code}",
+    "invalid_split": "Před uložením upravte, kdo má tento výdaj hradit.",
+    "invite_email_failed": "Nepodařilo se odeslat e-mail s pozvánkou. Zkontrolujte konfiguraci SMTP.",
     "language_change_failed": "Chyba při změně jazyka",
-    "less_than": "Soubor by měl být menší než",
+    "less_than": "Soubor by měl být menší než {size}MB",
     "name_required": "Musí být zadáno jméno",
     "no_providers": "Chyba při načítání poskytovatelů ověření. Zkontrolujte prosím záznamy v backendu.",
     "notification_not_supported": "Notifikace nejsou podporovány",
+    "notification_request_failed": "Chyba při požadavku na povolení oznámení",
+    "notification_subscribe_failed": "Nelze se přihlásit k odběru oznámení",
     "otp_invalid": "Neplatný jednorázový kód",
     "otp_required": "Je nutný jednorázový kód",
     "recurrence_delete_failed": "Opakování se nepodařilo smazat",
@@ -153,7 +254,8 @@
     "request_error": "Chyba při požadavku na notifikace",
     "saving_expense": "Chyba při ukládání výdaje",
     "setting_update_failed": "Nastavení se nepodařilo aktualizovat",
-    "signin_error": "Při přihlašování došlo k chybě: ",
+    "signin_error": "Při přihlašování došlo k chybě: {error}",
+    "signin_failed": "Přihlášení se nezdařilo. Zkuste to prosím znovu.",
     "signup_disabled": "Registrace nových účtů je v této instanci zakázána",
     "something_went_wrong": "Něco se pokazilo",
     "subscribe_error": "Nelze se přihlásit k odběru oznámení",
@@ -171,13 +273,21 @@
       "pick_a_date": "Vyberte datum",
       "select_user_or_group": {
         "add_to_split_pro": "Přidat do Split Pro",
+        "empty_image_alt": "Nebyli nalezeni žádní uživatelé",
         "note": "Poznámka: odesílání pozvánek je prozatím vypnuto kvůli spamu",
         "only_one_group_time": "Můžete mít jen jednu skupinu najednou",
         "send_invite": "Odeslat uživateli pozvánku",
         "warning": "Varování: Pokud email není platný, nepoužívejte odeslat pozvánku. Místo toho použijte přidat do Split Pro. Při zneužití této funkce bude váš účet zablokován"
       },
       "split_type_section": {
+        "direction": {
+          "no_money_flow": "Nikdo jiný nic nedluží",
+          "owes_payer": "{debtor} dluží {payer}",
+          "owes_you": "{debtor} vám dluží",
+          "you_owe": "Dlužíte {payer}"
+        },
         "split_equally": "rozdělit rovnoměrně",
+        "split_equally_with_count": "rozdělit rovnoměrně mezi {count, plural, one {# osobu} few {# osoby} many {# osoby} other {# osob}}",
         "split_unequally": "rozdělit nerovnoměrně",
         "types": {
           "adjustment": {
@@ -218,9 +328,10 @@
     },
     "already_added": "Již přidáno",
     "balance_list": {
-      "are_settled_up": "jsou vyrovnány",
-      "is_settled_up": "je vyrovnán",
-      "press_balance_info": "Stiskněte konkrétní zůstatek pro zahájení vypořádání"
+      "lent_amount": "{actor, select, you {Půjčujete <amount/>} other {<person/> půjčuje <amount/>}}",
+      "owes_amount": "{actor, select, you {Dlužíte <amount/>} other {<person/> dluží <amount/>}}",
+      "press_balance_info": "Stiskněte konkrétní zůstatek pro zahájení vypořádání",
+      "settled": "{actor, select, you {Máte vyrovnáno} other {{person} má vyrovnáno}}"
     },
     "bank_transactions": "Bankovní transakce",
     "clear": "Smazat",
@@ -228,6 +339,7 @@
       "text": "Tato akce nemůže být vrácena. Výš výdaj bude nenávratně smazán.",
       "title": "Jste si naprosto jistí?"
     },
+    "empty_state_image_alt": "Žádné výdaje",
     "multiple_transactions": {
       "add_all": "Přidat vše",
       "add_one_by_one": "Přidat po jedné",
@@ -236,9 +348,41 @@
     },
     "no_transactions_yet": "Zatím žádné transakce",
     "pending": "Čekající",
+    "receipt": {
+      "image_alt": "Účtenka k výdaji",
+      "thumbnail_alt": "Náhled účtenky k výdaji",
+      "title": "Účtenka k výdaji"
+    },
     "submit_all": "Odeslat vše",
     "title": "Přidat výdaj",
     "title_mobile": "Přidat"
+  },
+  "expense_list": {
+    "conversion_for_users": "Převod měny pro {payerRole, select, you {vás} other {{payer}}} a {receiverRole, select, you {vás} other {{receiver}}}",
+    "future_expense": "Budoucí výdaj – zatím není zahrnut do zůstatků",
+    "settlement": "{payerRole, select, you {Vy: zaplaceno {amount} pro {receiver}} other {{receiverRole, select, you {{payer}: zaplaceno {amount} pro vás} other {{payer}: zaplaceno {amount} pro {receiver}}}}}",
+    "upcoming_expenses": "Nadcházející výdaje",
+    "user_paid": "{actor, select, you {Vy: zaplaceno {amount}} other {{user}: zaplaceno {amount}}}",
+    "user_received": "{actor, select, you {Vy: přijato {amount}} other {{user}: přijato {amount}}}"
+  },
+  "expense_metadata": {
+    "added_by": "{actor, select, you {Přidáno vámi dne {date}} other {Přidáno: {user}, {date}}}",
+    "deleted_by": "{actor, select, you {Smazáno vámi dne {date}} other {Smazáno: {user}, {date}}}",
+    "edited_by": "{actor, select, you {Upraveno vámi dne {date}} other {Upraveno: {user}, {date}}}"
+  },
+  "expense_participant": {
+    "gets": "{actor, select, you {<person/> dostanete <amount/>} other {<person/> dostane <amount/>}}",
+    "owes": "{actor, select, you {<person/> dlužíte <amount/>} other {<person/> dluží <amount/>}}",
+    "owes_and_gets": "{actor, select, you {<person/> dlužíte <share/> a dostanete zpět <amount/>} other {<person/> dluží <share/> a dostane zpět <amount/>}}",
+    "paid": "{actor, select, you {<person/>: zaplaceno <amount/>} other {<person/>: zaplaceno <amount/>}}",
+    "received": "{actor, select, you {<person/>: přijato <amount/>} other {<person/>: přijato <amount/>}}"
+  },
+  "friend": {
+    "delete_confirmation": {
+      "description": "Opravdu chcete pokračovat?",
+      "outstanding_balance": "Přítele s nevyrovnanými zůstatky nelze odebrat. Nejprve se vyrovnejte.",
+      "title": "Jste si naprosto jistí?"
+    }
   },
   "group_details": {
     "add_members": "Přidat členy",
@@ -256,12 +400,16 @@
         "title": "Určitě chcete tuto skupinu archivovat?"
       },
       "archived": "Archivováno",
+      "configure_default_split": "Nastavit výchozí rozdělení",
+      "default_balance_currency": "Výchozí měna zůstatku",
+      "default_split": "Výchozí rozdělení",
       "delete_group": "Smazat skupinu",
       "delete_group_details": {
         "can_delete": "Tuto akci nelze vzít zpět",
         "cant_delete": "Skupina nemůže být smazána dokud všichni nevyrovnají dluh",
         "title": "Jste si naprosto jisti?"
       },
+      "edit_group": "Upravit skupinu",
       "group_created": "Skupina vytvořena",
       "leave_group": "Opustit skupinu",
       "leave_group_details": {
@@ -285,11 +433,18 @@
     },
     "group_statistics": {
       "first_expense": "První výdaj",
+      "paid": "Zaplaceno",
+      "per_person": "Výdaje na osobu",
+      "share": "Podíl na nákladech",
       "title": "Statistiky skupiny",
       "total_expenses": "Celkové výdaje"
     },
     "messages": {
       "balances_recalculated": "Zůstatky byly úspěšně přepočítány",
+      "default_balance_currency_cleared": "Výchozí měna zůstatku byla zrušena",
+      "default_balance_currency_updated": "Výchozí měna zůstatku byla aktualizována",
+      "default_split_cleared": "Výchozí rozdělení bylo zrušeno",
+      "default_split_updated": "Výchozí rozdělení bylo aktualizováno",
       "group_archived": "Skupina byla úspěšně archivována",
       "group_name_updated": "Název skupiny byl aktualizován"
     },
@@ -306,6 +461,7 @@
       "invite_link": "Pozvánka",
       "no_members": "Ve skupině zatím nejsou žádní členové."
     },
+    "share_invite_link": "Sdílet odkaz na pozvánku",
     "tabs": {
       "balances": "Dluhy",
       "expenses": "Výdaje"
@@ -331,6 +487,18 @@
     "groups": "Skupiny",
     "recurring": "Opakované"
   },
+  "notifications": {
+    "enable_description": "Nenechte si ujít důležité události. Přihlaste se k odběru oznámení o přidaných nebo upravených výdajích.",
+    "enable_title": "Povolit oznámení",
+    "permission_granted": "Nyní budete dostávat oznámení",
+    "subscribe": "Odebírat"
+  },
+  "pagination": {
+    "error": "Výdaje se nepodařilo načíst. Zkuste to prosím znovu.",
+    "load_more": "Načíst další",
+    "loading": "Načítání výdajů",
+    "retry": "Zkusit znovu"
+  },
   "recurrence": {
     "cron_expression": "Cronový výraz",
     "days_of_month": "Dny v měsící",
@@ -344,10 +512,14 @@
     "edit_description": "Toto změní rozvrh pro budoucí výdaje. Existující výdaje upraveny nebudou.",
     "edit_title": "Upravit opakování",
     "empty": "Žádné výdaje zatím nejsou opakované",
-    "expense_for_the_amount_of": "Výdaj {{name}} za {{amount}} {{currency}}",
+    "execution_time_loading": "Načítání času provedení…",
+    "execution_time_unavailable": "Čas provedení není k dispozici.",
+    "expense_for_the_amount_of": "Výdaj {name} za {amount} {currency}",
+    "instance_schedule": "Plán: {schedule} ({timeZone}).",
     "last_day": "Poslední den",
     "months": "Měsíce",
     "never": "Není nastaven žádný plán",
+    "next_local_run": "Další plánované spuštění: {date} ({timeZone}, vaše časové pásmo).",
     "recurring": "Opakované",
     "schedule_type": {
       "custom": "Vlastní",
@@ -361,48 +533,80 @@
     "template_edit_warning": "Toto je šablona pro opakované výdaje. Změny se projeví ve všech budoucích opakovaných výdajích.",
     "time_of_day": "Čas dne",
     "title": "Opakování",
+    "toggle_options": "Přepnout možnosti opakovaného výdaje",
     "view_recurring_page": "Zobrazit stránku opakování"
   },
+  "settlement": {
+    "amount": "Částka",
+    "convert_needs_balance": "Vyberte nevyrovnaný zůstatek, který chcete převést do jiné měny.",
+    "from": "Od",
+    "mode_convert": "Převést",
+    "mode_settle": "Vyrovnat",
+    "no_group": "Bez skupiny",
+    "no_open_balances": "Mezi nimi nic nezbývá k vyrovnání. Jakákoli zadaná částka se stane novým zůstatkem.",
+    "open_balances": "Nevyrovnané zůstatky",
+    "overpay_hint": "{receiverRole, select, you {Poté budete dlužit {payerRole, select, you {sami sobě} other {{payer}}} <amount/>} other {{receiver} poté bude dlužit {payerRole, select, you {vám} other {{payer}}} <amount/>}}",
+    "record_in": "Zaznamenat do",
+    "select_person": "Vybrat",
+    "swap": "Prohodit směr",
+    "to": "Komu"
+  },
   "ui": {
-    "added_by": "Přidáno",
     "and": "a",
-    "balance": "zůstatek",
-    "balances": "zůstatky",
+    "clear_search": "Vymazat hledání",
     "delete": "Smazat",
-    "deleted_by": "Smazáno",
-    "edited_by": "Upraveno",
     "expense": {
-      "for": "pro",
+      "fetch_rate_date": "Datum směnného kurzu",
       "from": "od",
       "paid_by": "Zaplaceno",
-      "received_by": "Obdrženo",
-      "to": "komu",
-      "user": {
-        "deleted": "smazán/a",
-        "get": "dostane",
-        "lent": "půjčil/a",
-        "owe": "dluží",
-        "paid": "zaplatil/a",
-        "pay": "platí",
-        "received": "dostal/a"
+      "payer": {
+        "current_user": "Vy"
       },
-      "you": {
-        "deleted": "smazal/a",
-        "get": "dostanete",
-        "lent": "půjčil/a jste",
-        "owe": "dlužíte",
-        "paid": "zaplatil/a jste",
-        "pay": "zaplatíte",
-        "received": "dostal/a jste"
-      }
+      "received_by": "Obdrženo",
+      "recipient": {
+        "current_user": "Vy"
+      },
+      "statements": {
+        "user_pays_user": "{payer} platí {receiver}",
+        "user_pays_you": "{user} vám platí",
+        "you_lent": "Půjčujete",
+        "you_lent_amount": "Půjčujete {amount}",
+        "you_owe": "Dlužíte",
+        "you_owe_amount": "Dlužíte {amount}",
+        "you_pay_user": "Platíte {user}"
+      },
+      "to": "komu"
     },
     "expense_details": "Detaily výdaje",
+    "group_people_list_empty": {
+      "all_added": "Všechny vaše uložené kontakty už ve skupině jsou",
+      "no_contacts": "Žádné uložené kontakty k zobrazení",
+      "no_matches": "Hledání neodpovídají žádné dostupné kontakty"
+    },
     "in_group": "Ve skupině",
+    "invitation": {
+      "adding": "Přidávání…",
+      "disabled_help": "E-maily s pozvánkou jsou na tomto serveru vypnuty. Někoho můžete přesto přidat podle e-mailu.",
+      "draft_help": "Přidáním účastníka se výdaj neuloží. Při úpravách uložte i samotný výdaj.",
+      "email_help": "Na zadanou e-mailovou adresu odešleme odkaz na SplitPro, pouze pokud není ověřena. Tím nedojde k přihlášení.",
+      "expense_partial_success": "Přidáno do konceptu výdaje, ale e-mail s pozvánkou se nepodařilo odeslat.",
+      "group_partial_success": "Přidáno do skupiny, ale e-mail s pozvánkou se nepodařilo odeslat.",
+      "no_email_help": "Nebude odeslán žádný e-mail s pozvánkou. Uživatelé, kteří se dosud nezaregistrovali, se mohou později přihlásit pomocí této e-mailové adresy.",
+      "send_email": "Odeslat e-mail s pozvánkou"
+    },
     "no_activity": "Zatím žádná aktivita",
     "not_involved": "Nezúčastněn",
+    "not_set": "Nenastaveno",
     "on": "zapnuto",
     "or": "nebo",
     "outstanding_balances": "Zbývající dluhy",
+    "people_list_empty": {
+      "all_added": "Všechny vaše uložené kontakty už ve skupině jsou",
+      "no_contacts": "Žádné uložené kontakty ani skupiny k zobrazení",
+      "no_matches": "Hledání neodpovídají žádné dostupné kontakty ani skupiny"
+    },
+    "people_list_load_error": "Kontakty se nepodařilo načíst. Zkuste to prosím znovu.",
+    "search_expenses_placeholder": "Hledat výdaje",
     "select_balance": "Vyberte zůstatek",
     "select_currency": "Vyberte měnu",
     "settle_up_name": "Vyrovnat se",
@@ -411,6 +615,7 @@
     "share_text": "Mrkni na SplitPro. Je to otevřená alternative ke Splitwise",
     "show_all_currencies": "Zobrazit všechny měny",
     "today": "Dnes",
-    "total_balance": "Celkový zůstatek"
+    "total_balance": "Celkový zůstatek",
+    "transfer": "{senderRole, select, you {Platíte {receiver}} other {{receiverRole, select, you {{sender} vám platí} other {{sender} platí {receiver}}}}}"
   }
 }

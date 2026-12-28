@@ -1,4 +1,6 @@
-import { SplitType, type User } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import { Prisma, SplitType, type User } from '@prisma/client';
+import { TRPCError } from '@trpc/server';
 import { nanoid } from 'nanoid';
 
 import { db } from '~/server/db';
@@ -7,8 +9,9 @@ import { type SplitwiseGroup, type SplitwiseUser } from '~/types';
 import type { CreateExpense } from '~/types/expense.types';
 import { sendExpensePushNotification } from './notificationService';
 import { createRecurringExpenseJob } from './scheduleService';
+import { getRecurrenceSchedule } from './recurrenceScheduleService';
 import { getCurrencyHelpers } from '~/utils/numbers';
-import { isCurrencyCode } from '~/lib/currency';
+import { DEFAULT_CURRENCY, isCurrencyCode } from '~/lib/currency';
 import { DEFAULT_CATEGORY } from '~/lib/category';
 import { extractTemplateExpenseId } from '~/lib/cron';
 
@@ -47,6 +50,7 @@ export async function createExpense(
     fileKey,
     transactionId,
     cronExpression,
+    initialComment,
   }: CreateExpense & { cronExpression?: string },
   currentUserId: number,
   conversionFromParams?: CreateExpense,
@@ -69,27 +73,17 @@ export async function createExpense(
     delete conversionFrom.create.participants;
   }
 
-  // Pre-generate UUID and create cron job if recurring (before transaction)
-  let expenseId: string | undefined = undefined;
-  let jobId: bigint | undefined = undefined;
+  const createdExpense = await db.$transaction(async (tx) => {
+    const expenseId = randomUUID();
+    const jobId = cronExpression
+      ? (await createRecurringExpenseJob(expenseId, cronExpression, tx))[0].schedule
+      : undefined;
+    const recurrence =
+      undefined === jobId ? undefined : await tx.expenseRecurrence.create({ data: { jobId } });
 
-  if (cronExpression) {
-    const [{ gen_random_uuid }] = await db.$queryRaw<[{ gen_random_uuid: string }]>`
-      SELECT gen_random_uuid()::text as gen_random_uuid
-    `;
-    expenseId = gen_random_uuid;
-
-    const [{ schedule }] = await createRecurringExpenseJob(expenseId, cronExpression);
-    jobId = schedule;
-  }
-
-  const operations = [];
-
-  // Create expense operation
-  operations.push(
-    db.expense.create({
+    return tx.expense.create({
       data: {
-        ...(expenseId && { id: expenseId }),
+        id: expenseId,
         groupId,
         paidBy,
         name,
@@ -105,42 +99,16 @@ export async function createExpense(
         expenseDate,
         transactionId,
         conversionFrom,
+        recurrenceId: recurrence?.id,
+        expenseNotes: initialComment?.trim()
+          ? { create: { note: initialComment.trim(), createdById: currentUserId } }
+          : undefined,
       },
-    }),
-  );
+    });
+  });
 
-  // Link recurrence to expense if we created a cron job
-  if (expenseId && jobId) {
-    operations.push(
-      db.expenseRecurrence.create({
-        data: {
-          expense: {
-            connect: { id: expenseId },
-          },
-          job: {
-            connect: { jobid: jobId },
-          },
-        },
-      }),
-    );
-  }
-
-  try {
-    const results = await db.$transaction(operations);
-    const createdExpense = results[0] as Awaited<ReturnType<typeof db.expense.create>>;
-    if (!createdExpense) {
-      throw new Error('Expense creation failed');
-    }
-
-    sendExpensePushNotification(createdExpense.id).catch(console.error);
-    return createdExpense;
-  } catch (error) {
-    // If we created a cron job but transaction failed, clean up the cron job
-    if (expenseId) {
-      await db.$executeRaw`SELECT cron.unschedule(${`expense_recurring_${expenseId}`})`;
-    }
-    throw error;
-  }
+  sendExpensePushNotification(createdExpense.id).catch(console.error);
+  return createdExpense;
 }
 
 export async function deleteExpense(expenseId: string, deletedBy: number) {
@@ -221,10 +189,30 @@ export async function restoreExpense(expenseId: string) {
   sendExpensePushNotification(expenseId).catch(console.error);
 }
 
+/**
+ * Group members may include guests, people outside the group, on a group expense. Whether the
+ * actor is a member is checked by the caller; this only stops deleted accounts from taking on
+ * new obligations.
+ */
+export async function assertActiveParticipants(paidBy: number, participantUserIds: number[]) {
+  const ids = [...new Set([paidBy, ...participantUserIds])];
+  const deletedCount = await db.user.count({
+    where: { id: { in: ids }, deletedAt: { not: null } },
+  });
+
+  if (0 < deletedCount) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Payer or participant no longer has an account',
+    });
+  }
+}
+
 export async function editExpense(
   {
     expenseId,
     paidBy,
+    groupId,
     name,
     category,
     amount,
@@ -246,6 +234,7 @@ export async function editExpense(
   const expense = await db.expense.findUnique({
     where: { id: expenseId },
     include: {
+      conversionFrom: { select: { id: true } },
       expenseParticipants: true,
       recurrence: {
         include: {
@@ -259,88 +248,144 @@ export async function editExpense(
     throw new Error('Expense not found');
   }
 
+  if ((expense.conversionToId || expense.conversionFrom) && !conversionToParams) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Currency conversions must be edited together',
+    });
+  }
+
   // Determine if this is a template or derived expense
   const templateId = expense.recurrence?.job?.command
     ? extractTemplateExpenseId(expense.recurrence.job.command)
     : null;
   const isTemplate = templateId === expenseId;
 
-  const operations = [];
-
-  // Delete existing participants
-  operations.push(
-    db.expenseParticipant.deleteMany({
-      where: {
-        expenseId: expense.conversionToId ? { in: [expenseId, expense.conversionToId] } : expenseId,
-      },
-    }),
+  const storedParticipants = new Map(
+    expense.expenseParticipants.map((participant) => [participant.userId, participant.amount]),
   );
+  const metadataOnly =
+    !conversionToParams &&
+    groupId === expense.groupId &&
+    paidBy === expense.paidBy &&
+    amount === expense.amount &&
+    currency === expense.currency &&
+    splitType === expense.splitType &&
+    (!expenseDate || expenseDate.getTime() === expense.expenseDate.getTime()) &&
+    (isTemplate
+      ? Boolean(
+          cronExpression &&
+          getRecurrenceSchedule(cronExpression) === expense.recurrence?.job?.schedule,
+        )
+      : !cronExpression) &&
+    participants.filter((p) => 0n !== p.amount).length ===
+      expense.expenseParticipants.filter((p) => 0n !== p.amount).length &&
+    participants.every(
+      (p) =>
+        (storedParticipants.has(p.userId) || p.userId === expense.paidBy) &&
+        p.amount === (storedParticipants.get(p.userId) ?? 0n),
+    );
 
-  // Update expense with new details and create new participants
-  operations.push(
-    db.expense.update({
-      where: { id: expenseId },
-      data: {
-        paidBy,
-        name,
-        category,
-        amount,
-        splitType,
-        currency,
-        expenseParticipants: {
-          create: participants,
-        },
-        fileKey,
-        transactionId,
-        expenseDate,
-        updatedBy: currentUserId,
-      },
-    }),
-  );
-  if (conversionToParams) {
-    if (!expense.conversionToId) {
-      throw new Error('Conversion to expense not found for editing');
-    }
-    const { participants: toParticipants, ...toExpenseData } = conversionToParams;
-
-    operations.push(
-      db.expense.update({
-        where: { id: expense.conversionToId },
-        data: {
-          ...toExpenseData,
-          expenseParticipants: {
-            create: toParticipants,
-          },
-          updatedBy: currentUserId,
-        },
-      }),
+  // Deleted accounts may remain on existing expenses, but cannot take on new obligations.
+  if (!conversionToParams && !metadataOnly) {
+    await assertActiveParticipants(
+      paidBy,
+      participants.filter((p) => 0n !== p.amount).map((p) => p.userId),
     );
   }
 
-  // Handle recurrence changes only for template expenses
-  if (isTemplate && expense.recurrence?.job) {
-    const currentSchedule = expense.recurrence.job.schedule;
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.expenseParticipant.deleteMany({
+        where: {
+          expenseId: expense.conversionToId
+            ? { in: [expenseId, expense.conversionToId] }
+            : expenseId,
+        },
+      });
 
-    if (cronExpression && cronExpression !== currentSchedule) {
-      // Schedule changed - update the cron job
-      operations.push(
-        db.$executeRaw`SELECT cron.alter_job(${expense.recurrence.job.jobid}, schedule := ${cronExpression})`,
-      );
-    } else if (!cronExpression) {
-      // Recurrence removed - unschedule and delete recurrence record
-      operations.push(db.$executeRaw`SELECT cron.unschedule(${expense.recurrence.job.jobname})`);
-      operations.push(
-        db.expenseRecurrence.delete({
-          where: { id: expense.recurrence.id },
-        }),
-      );
+      const updatedExpense = await tx.expense.update({
+        // Write-time check: a concurrent edit may have grouped the expense after validation.
+        where: {
+          id: expenseId,
+          OR: [{ groupId: null }, { groupId }],
+          // Do not restore old balances if another edit changed them after the comparison.
+          ...(metadataOnly ? { updatedAt: expense.updatedAt } : {}),
+        },
+        data: {
+          paidBy,
+          groupId,
+          name,
+          category,
+          amount,
+          splitType,
+          currency,
+          expenseParticipants: { create: participants },
+          fileKey,
+          transactionId,
+          expenseDate,
+          updatedBy: currentUserId,
+        },
+      });
+
+      if (conversionToParams) {
+        if (!expense.conversionToId) {
+          throw new Error('Conversion to expense not found for editing');
+        }
+        const { participants: toParticipants, ...toExpenseData } = conversionToParams;
+        await tx.expense.update({
+          // The target can be grouped on its own, so it gets the same write-time check.
+          where: {
+            id: expense.conversionToId,
+            OR: [{ groupId: null }, { groupId: toExpenseData.groupId }],
+          },
+          data: {
+            ...toExpenseData,
+            expenseParticipants: { create: toParticipants },
+            updatedBy: currentUserId,
+          },
+        });
+      }
+
+      // Only template edits change an existing recurrence; derived edits leave it alone.
+      if (isTemplate && expense.recurrence?.job) {
+        const currentSchedule = expense.recurrence.job.schedule;
+        if (cronExpression && cronExpression !== currentSchedule) {
+          await tx.$executeRaw`SELECT cron.alter_job(${expense.recurrence.job.jobid}, schedule := ${getRecurrenceSchedule(cronExpression)})`;
+        } else if (!cronExpression) {
+          await tx.$executeRaw`SELECT cron.unschedule(${expense.recurrence.job.jobname})`;
+          await tx.expenseRecurrence.delete({ where: { id: expense.recurrence.id } });
+        }
+      }
+
+      // The update holds the expense's row lock and returns its current recurrence ID.
+      // Concurrent edits must not create a second recurrence from a stale read.
+      if (null === updatedExpense.recurrenceId && cronExpression && !expense.recurrence) {
+        const [{ schedule: jobId }] = await createRecurringExpenseJob(
+          expenseId,
+          cronExpression,
+          tx,
+        );
+        await tx.expense.update({
+          where: { id: expenseId },
+          data: { recurrence: { create: { jobId } } },
+        });
+      }
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && 'P2025' === error.code) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'This expense was changed by someone else. Reload it and try again.',
+      });
     }
-    // If cronExpression === currentSchedule, no action needed
+    throw error;
   }
-  // For derived expenses, cronExpression is ignored entirely
-
-  await db.$transaction(operations);
-  sendExpensePushNotification(expenseId).catch(console.error);
+  sendExpensePushNotification(
+    expenseId,
+    currentUserId,
+    expense.expenseParticipants.map((p) => p.userId),
+  ).catch(console.error);
   return { id: expenseId }; // Return the updated expense
 }
 
@@ -435,11 +480,12 @@ export async function importUserBalanceFromSplitWise(
 
       if (!currencyHelperCache[currency]) {
         currencyHelperCache[currency] = getCurrencyHelpers({
-          currency: isCurrencyCode(currency) ? currency : 'AUD',
+          currency: isCurrencyCode(currency) ? currency : DEFAULT_CURRENCY,
         }).toSafeBigInt;
       }
 
-      const amount = currencyHelperCache[currency](balance.amount);
+      // Splitwise balances are signed: a negative one is money the user owes
+      const amount = currencyHelperCache[currency](balance.amount, true);
 
       operations.push(
         db.expense.create({
@@ -453,7 +499,7 @@ export async function importUserBalanceFromSplitWise(
               create: [
                 {
                   userId: currentUserId,
-                  amount: amount,
+                  amount,
                 },
                 {
                   userId: dbUser.id,
@@ -547,7 +593,7 @@ export async function importGroupFromSplitwise(
     .filter((g) => null !== g)
     .map((group) => {
       const groupmembers = group.members.map((member) => ({
-        userId: userMap[member.email.toString()]!.id,
+        userId: userMap[member.email]!.id,
       }));
 
       return db.group.create({

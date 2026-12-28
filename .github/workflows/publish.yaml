@@ -21,8 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - warp-ubuntu-latest-x64-2x
-          - warp-ubuntu-latest-arm64-2x
+          - ubuntu-24.04
+          - ubuntu-24.04-arm
 
     steps:
       - uses: actions/checkout@v6
@@ -41,7 +41,7 @@ jobs:
 
       - name: Set build vars
         env:
-          BUILD_PLATFORM: ${{ matrix.os == 'warp-ubuntu-latest-arm64-2x' && 'arm64' || 'amd64' }}
+          BUILD_PLATFORM: ${{ matrix.os == 'ubuntu-24.04-arm' && 'arm64' || 'amd64' }}
         run: |
           echo "APP_VERSION=$(git name-rev --tags --name-only $(git rev-parse HEAD) | head -n 1 | sed 's/\^0//')" >> $GITHUB_ENV
           echo "GIT_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV

@@ -6,7 +6,12 @@ import { db } from '~/server/db';
 import { env } from '~/env';
 import { splitSqlStatements } from './splitSqlStatements';
 
-const migrationsPath = `${process.cwd()}/prisma/migrations`;
+/*
+ * Excluded from output tracing, because the Dockerfile and nix/package.nix copy the migrations
+ * next to server.js themselves.
+ */
+// oxlint-disable-next-line capitalized-comments -- Turbopack only reads the lowercase directive.
+const migrationsPath = join(/* turbopackIgnore: true */ process.cwd(), 'prisma', 'migrations');
 
 export async function runDbMigrations() {
   console.info(`Running DB migrations for "${env.NODE_ENV}"`);
@@ -84,6 +89,8 @@ export async function runDbMigrations() {
       // Intact as single statements. See splitSqlStatements.ts for details.
       const migrationStatements = splitSqlStatements(migrationContents);
 
+      // Prisma migrations and their transactions must remain ordered and stop on first failure.
+      // oxlint-disable no-await-in-loop
       const ops = [
         ...migrationStatements.map((stmt) => db.$executeRawUnsafe(stmt)),
         db.$executeRawUnsafe(`
@@ -110,6 +117,7 @@ export async function runDbMigrations() {
       ];
 
       await db.$transaction(ops);
+      // oxlint-enable no-await-in-loop
 
       console.info(`Migration ${localMigrationName} applied successfully`);
 

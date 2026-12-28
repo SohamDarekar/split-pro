@@ -8,7 +8,6 @@ import { useRouter } from 'next/router';
 import { useCallback, useMemo } from 'react';
 
 import { DeleteExpense } from '~/components/Expense/DeleteExpense';
-import { ExpenseComments } from '~/components/Expense/ExpenseComments';
 import ExpenseDetails, {
   EditCurrencyConversion,
   EditSettlement,
@@ -20,14 +19,24 @@ import { extractTemplateExpenseId } from '~/lib/cron';
 import { type NextPageWithUser } from '~/types';
 import { api } from '~/utils/api';
 import { customServerSideTranslations } from '~/utils/i18n/server';
+import { isStringQueryParam } from '~/utils/queryParams';
 
 const ExpensesPage: NextPageWithUser = ({ user }) => {
   const { t } = useTranslation();
   const router = useRouter();
-  const expenseId = router.query.expenseId as string;
-  const groupId = parseInt(router.query.groupId as string);
+  const expenseId = isStringQueryParam(router.query.expenseId) ? router.query.expenseId : '';
+  const groupId = isStringQueryParam(router.query.groupId)
+    ? parseInt(router.query.groupId)
+    : Number.NaN;
 
-  const expenseQuery = api.expense.getExpenseDetails.useQuery({ expenseId });
+  const expenseQuery = api.expense.getExpenseDetails.useQuery(
+    { expenseId },
+    {
+      enabled: router.isReady && Boolean(expenseId),
+      // Shows other people's new comments without a reload
+      refetchInterval: 15_000,
+    },
+  );
 
   const recurrence = expenseQuery.data?.recurrence;
   const isTemplate = useMemo(
@@ -98,29 +107,22 @@ const ExpensesPage: NextPageWithUser = ({ user }) => {
           </div>
         }
         actions={
-          <div className="flex items-center gap-1">
-            <DeleteExpense expenseId={expenseId} recurrence={recurrence} />
-            {expenseQuery.data?.splitType === SplitType.CURRENCY_CONVERSION ? (
-              <EditCurrencyConversion expense={expenseQuery.data} />
-            ) : expenseQuery.data?.splitType === SplitType.SETTLEMENT ? (
-              <EditSettlement expense={expenseQuery.data} />
-            ) : (
-              renderEditButton()
-            )}
-          </div>
+          expenseQuery.data?.isViewerGroupMember && !expenseQuery.data.deletedBy ? (
+            <div className="flex items-center gap-1">
+              <DeleteExpense expenseId={expenseId} recurrence={recurrence} />
+              {expenseQuery.data.splitType === SplitType.CURRENCY_CONVERSION ? (
+                <EditCurrencyConversion expense={expenseQuery.data} />
+              ) : expenseQuery.data.splitType === SplitType.SETTLEMENT ? (
+                <EditSettlement expense={expenseQuery.data} />
+              ) : (
+                renderEditButton()
+              )}
+            </div>
+          ) : null
         }
         loading={expenseQuery.isPending}
       >
-        {expenseQuery.data ? (
-          <>
-            <ExpenseDetails user={user} expense={expenseQuery.data} />
-            <ExpenseComments
-              expenseId={expenseId}
-              userId={user.id}
-              readOnly={!!expenseQuery.data.deletedBy}
-            />
-          </>
-        ) : null}
+        {expenseQuery.data ? <ExpenseDetails user={user} expense={expenseQuery.data} /> : null}
       </MainLayout>
     </>
   );

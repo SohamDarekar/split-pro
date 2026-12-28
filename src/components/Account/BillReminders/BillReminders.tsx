@@ -1,5 +1,6 @@
+import { DEFAULT_CURRENCY } from '~/lib/currency';
 import { BillReminderStatus, RecurrenceInterval } from '@prisma/client';
-import { ChevronLeftIcon, Repeat } from 'lucide-react';
+import { ChevronLeftIcon, PlusIcon, Repeat } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { DateSelector } from '~/components/AddExpense/DateSelector';
@@ -9,6 +10,7 @@ import { CurrencyInput } from '~/components/ui/currency-input';
 import { Input } from '~/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '~/components/ui/native-select';
 import { useTranslationWithUtils } from '~/hooks/useTranslationWithUtils';
+import { cn } from '~/lib/utils';
 import { api } from '~/utils/api';
 
 interface ReminderListItem {
@@ -50,6 +52,9 @@ export const MOBILE_SAFE_TEXT = 'text-base sm:text-sm';
 // Prevents accidental double-tap-to-zoom on interactive elements without
 // Touching the global viewport zoom/pinch behavior.
 export const TOUCH_TARGET = 'touch-manipulation min-h-11';
+
+// Same height, fill and corners as the shared Input
+const SELECT_CLASS = cn(MOBILE_SAFE_TEXT, 'bg-muted/60 h-12 rounded-xl border-transparent px-3.5');
 
 type PageView = { kind: 'list' } | { kind: 'create' } | { kind: 'detail'; reminderId: number };
 
@@ -102,8 +107,8 @@ const BillReminderListView: React.FC<{
 
   return (
     <div className="flex flex-col gap-3">
-      <Button variant="outline" className={TOUCH_TARGET} onClick={onCreate}>
-        New Reminder
+      <Button className={cn('w-40 self-center', TOUCH_TARGET)} onClick={onCreate}>
+        <PlusIcon className="size-4" /> New Reminder
       </Button>
 
       {listQuery.isPending && <div className="text-muted-foreground text-sm">Loading…</div>}
@@ -118,7 +123,7 @@ const BillReminderListView: React.FC<{
       ))}
 
       {!listQuery.isPending && reminders.length === 0 && (
-        <div className="text-muted-foreground text-sm">No bill reminders yet.</div>
+        <div className="mt-[20vh] text-center text-gray-400">No bill reminders yet.</div>
       )}
     </div>
   );
@@ -150,7 +155,7 @@ const BillReminderRow: React.FC<{
   const isPastDueNonRecurring = reminder.status === BillReminderStatus.PAST_DUE && !isRecurring;
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
+    <div className="flex items-center justify-between gap-2 rounded-xl border p-4">
       <button
         className={`flex flex-col items-start text-left ${TOUCH_TARGET}`}
         onClick={onOpenDetail}
@@ -172,7 +177,7 @@ const BillReminderRow: React.FC<{
 
         {isPastDueRecurring && (
           <>
-            <Button size="sm" variant="outline" className={TOUCH_TARGET} onClick={onOpenDetail}>
+            <Button size="sm" variant="secondary" className={TOUCH_TARGET} onClick={onOpenDetail}>
               Enter amount
             </Button>
             <Button
@@ -217,7 +222,12 @@ const NextDueDateField: React.FC<{ reminderId: number }> = ({ reminderId }) => {
 
   if (!editing) {
     return (
-      <Button size="sm" variant="outline" className={TOUCH_TARGET} onClick={() => setEditing(true)}>
+      <Button
+        size="sm"
+        variant="secondary"
+        className={TOUCH_TARGET}
+        onClick={() => setEditing(true)}
+      >
         Update due date
       </Button>
     );
@@ -311,7 +321,7 @@ const CreateBillReminderView: React.FC<{ onDone: () => void }> = ({ onDone }) =>
         <div className="flex gap-2">
           <Button
             size="sm"
-            variant={groupId === null ? 'default' : 'outline'}
+            variant={groupId === null ? 'default' : 'secondary'}
             className={TOUCH_TARGET}
             onClick={() => {
               setGroupId(null);
@@ -322,7 +332,7 @@ const CreateBillReminderView: React.FC<{ onDone: () => void }> = ({ onDone }) =>
           </Button>
           <Button
             size="sm"
-            variant={groupId !== null ? 'default' : 'outline'}
+            variant={groupId !== null ? 'default' : 'secondary'}
             className={TOUCH_TARGET}
             onClick={() => setGroupId(groupsQuery.data?.[0]?.group.id ?? null)}
             disabled={!groupsQuery.data?.length}
@@ -337,7 +347,7 @@ const CreateBillReminderView: React.FC<{ onDone: () => void }> = ({ onDone }) =>
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium">Group</label>
             <NativeSelect
-              className={MOBILE_SAFE_TEXT}
+              className={SELECT_CLASS}
               value={groupId}
               onChange={(e) => {
                 setGroupId(Number(e.target.value));
@@ -371,7 +381,7 @@ const CreateBillReminderView: React.FC<{ onDone: () => void }> = ({ onDone }) =>
       <div className="flex flex-col gap-1">
         <label className="text-sm font-medium">Recurrence</label>
         <NativeSelect
-          className={MOBILE_SAFE_TEXT}
+          className={SELECT_CLASS}
           value={recurrenceInterval ?? ''}
           onChange={(e) => {
             const value = e.target.value;
@@ -447,7 +457,7 @@ const BillReminderDetailView: React.FC<{ reminderId: number; onBack: () => void 
   // Group.defaultCurrency is never read into the add-expense flow, and the client
   // Store (src/store/addStore.ts) hardcodes 'AUD' the same way. Matching that convention here.
   // Fixed default, not derived — revisit if reminders ever get multi-currency support.
-  const currency = 'AUD';
+  const currency = DEFAULT_CURRENCY;
 
   const groupDetailsQuery = api.group.getGroupDetails.useQuery(
     { groupId: reminder?.groupId ?? -1 },
@@ -526,7 +536,7 @@ const BillReminderDetailView: React.FC<{ reminderId: number; onBack: () => void 
               ))}
               <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 className={`mt-1 w-fit ${TOUCH_TARGET}`}
                 disabled={selectedMemberIds.length === 0}
                 onClick={() =>

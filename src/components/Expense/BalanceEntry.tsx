@@ -11,7 +11,9 @@ export const BalanceEntry: React.FC<{
   entity: { name?: string | null; image?: string | null; email?: string | null };
   balances?: { currency: string; amount: bigint }[];
   id: number;
-}> = ({ entity, balances = emptyBalances, id }) => {
+  /** Off when expenses are settled one by one, as there is no running balance to show. */
+  showBalance?: boolean;
+}> = ({ entity, balances = emptyBalances, id, showBalance = true }) => {
   const { displayName } = useTranslationWithUtils();
   const router = useRouter();
 
@@ -24,13 +26,15 @@ export const BalanceEntry: React.FC<{
 
   return (
     <Link className="flex items-center justify-between" href={`${currentRoute}/${id}`}>
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         <EntityAvatar entity={entity} size={35} />
-        <div className="text-foreground">{displayName(entity)}</div>
+        <div className="text-foreground truncate">{displayName(entity)}</div>
       </div>
-      <div className="text-right" onClick={stopPropagation}>
-        <ConvertibleBalance withText balances={balances} entityId={id} />
-      </div>
+      {showBalance ? (
+        <div className="text-right" onClick={stopPropagation}>
+          <ConvertibleBalance withText balances={balances} entityId={id} />
+        </div>
+      ) : null}
     </Link>
   );
 };

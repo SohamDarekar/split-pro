@@ -16,16 +16,21 @@ type UnsettledExpense = NonNullable<
 const UnsettledExpenseRow: React.FC<{
   expense: UnsettledExpense;
   currentUserId: number;
+  friendId?: number;
   onSettled: () => void;
-}> = ({ expense, currentUserId, onSettled }) => {
-  const { t, getCurrencyHelpersCached, toUIDate } = useTranslationWithUtils();
+}> = ({ expense, currentUserId, friendId, onSettled }) => {
+  const { t, displayName, getCurrencyHelpersCached, toUIDate } = useTranslationWithUtils();
   const { toUIString } = getCurrencyHelpersCached(expense.currency);
   const settleMutation = api.expense.settleExpenseForUser.useMutation();
 
   const isPayer = expense.paidBy === currentUserId;
 
   const unsettledDebtors = expense.expenseParticipants.filter(
-    (p) => p.userId !== expense.paidBy && 0n > p.amount && null === p.settledAt,
+    (p) =>
+      p.userId !== expense.paidBy &&
+      (undefined === friendId || p.userId === friendId) &&
+      0n > p.amount &&
+      null === p.settledAt,
   );
 
   const handleSelfSettle = () => {
@@ -66,8 +71,8 @@ const UnsettledExpenseRow: React.FC<{
           <p className="font-semibold">{toUIString(expense.amount)}</p>
           <p className="text-sm text-gray-500">
             {isPayer
-              ? t('ui.expense.you.paid')
-              : (expense.paidByUser.name ?? expense.paidByUser.email)}
+              ? t('ui.expense.statements.you_paid')
+              : t('ui.expense.statements.user_paid', { user: displayName(expense.paidByUser) })}
           </p>
         </div>
       </div>
@@ -79,17 +84,17 @@ const UnsettledExpenseRow: React.FC<{
                 <div className="flex items-center gap-2 text-sm">
                   <EntityAvatar entity={p.user} size={20} />
                   <span className="text-gray-400">
-                    {p.user.name ?? p.user.email} — {toUIString(-p.amount)}
+                    {displayName(p.user)} — {toUIString(-p.amount)}
                   </span>
                 </div>
                 <Button
                   size="sm"
-                  variant="outline"
-                  className="h-7 px-2 text-xs"
+                  variant="secondary"
+                  className="h-8 gap-1 px-2 text-xs"
                   disabled={settleMutation.isPending}
                   onClick={() => handleMarkSettled(p.userId)}
                 >
-                  <CheckCircle2 className="mr-1 size-3" />
+                  <CheckCircle2 className="size-4 text-gray-400" />
                   {t('actions.mark_settled')}
                 </Button>
               </div>
@@ -97,16 +102,18 @@ const UnsettledExpenseRow: React.FC<{
           : myParticipant && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm text-orange-500">
-                  {t('actors.you')} {t('ui.expense.you.owe')} {toUIString(-myParticipant.amount)}
+                  {t('ui.expense.statements.you_owe_amount', {
+                    amount: toUIString(-myParticipant.amount),
+                  })}
                 </span>
                 <Button
                   size="sm"
-                  variant="outline"
-                  className="h-7 px-2 text-xs"
+                  variant="secondary"
+                  className="h-8 gap-1 px-2 text-xs"
                   disabled={settleMutation.isPending}
                   onClick={handleSelfSettle}
                 >
-                  <CheckCircle2 className="mr-1 size-3" />
+                  <CheckCircle2 className="size-4 text-gray-400" />
                   {t('actions.settle_for_me')}
                 </Button>
               </div>
@@ -119,17 +126,17 @@ const UnsettledExpenseRow: React.FC<{
 export const UnsettledExpenseList: React.FC<{
   currentUserId: number;
   groupId?: number;
-}> = ({ currentUserId, groupId }) => {
+  /** Only expenses between the current user and this friend. */
+  friendId?: number;
+}> = ({ currentUserId, groupId, friendId }) => {
   const { t } = useTranslationWithUtils();
   const apiUtils = api.useUtils();
 
-  const query = api.expense.getUnsettledExpenses.useQuery(
-    groupId !== undefined ? { groupId } : undefined,
-  );
+  const query = api.expense.getUnsettledExpenses.useQuery({ groupId, friendId });
 
   const onSettled = () => {
-    void query.refetch();
-    void apiUtils.expense.getUnsettledExpenses.invalidate();
+    // Settling also changes histories, group leave/archive checks and friend deletion
+    apiUtils.invalidate().catch(console.error);
   };
 
   if (query.isPending) {
@@ -147,6 +154,7 @@ export const UnsettledExpenseList: React.FC<{
           key={expense.id}
           expense={expense}
           currentUserId={currentUserId}
+          friendId={friendId}
           onSettled={onSettled}
         />
       ))}

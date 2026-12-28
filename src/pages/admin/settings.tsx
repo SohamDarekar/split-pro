@@ -11,13 +11,11 @@ import {
   AdminTextButton,
 } from '~/components/Admin/AdminLayout';
 import { Switch } from '~/components/ui/switch';
+import { Input } from '~/components/ui/input';
 import { getServerAuthSession } from '~/server/auth';
 import { type NextPageWithUser } from '~/types';
 import { api } from '~/utils/api';
 import { customServerSideTranslations } from '~/utils/i18n/server';
-
-const inputClassName =
-  'border-border focus:border-foreground rounded-md border bg-transparent px-3 py-2 text-sm outline-none';
 
 const AdminSettingsPage: NextPageWithUser = () => {
   const [forceSettleUserId, setForceSettleUserId] = useState('');
@@ -82,56 +80,55 @@ const AdminSettingsPage: NextPageWithUser = () => {
         ) : null}
       </AdminSection>
 
-      <AdminSection title="Force settle balance">
-        <p className="text-muted-foreground text-xs">
-          Marks every unsettled share between two users in one currency as settled. User IDs are
-          shown on the Users page.
-        </p>
-        <form
-          className="flex flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            forceSettle.mutate({
-              userId: parseInt(forceSettleUserId),
-              friendId: parseInt(forceSettleFriendId),
-              currency: forceSettleCurrency,
-            });
-          }}
-        >
-          <input
-            className={inputClassName}
-            inputMode="numeric"
-            placeholder="User ID"
-            value={forceSettleUserId}
-            onChange={(e) => setForceSettleUserId(e.target.value)}
-          />
-          <input
-            className={inputClassName}
-            inputMode="numeric"
-            placeholder="Other user ID"
-            value={forceSettleFriendId}
-            onChange={(e) => setForceSettleFriendId(e.target.value)}
-          />
-          <input
-            className={inputClassName}
-            placeholder="Currency, e.g. AUD"
-            value={forceSettleCurrency}
-            onChange={(e) => setForceSettleCurrency(e.target.value.toUpperCase())}
-          />
-          <AdminTextButton
-            type="submit"
-            className="self-start"
-            disabled={
-              !forceSettleUserId ||
-              !forceSettleFriendId ||
-              !forceSettleCurrency ||
-              forceSettle.isPending
-            }
+      {'per_expense' === settings?.settlementMode ? (
+        <AdminSection title="Force settle balance">
+          <p className="text-muted-foreground text-xs">
+            Marks every unsettled share one of these users owes the other, in one currency, as
+            settled. User IDs are shown on the Users page.
+          </p>
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              forceSettle.mutate({
+                userId: parseInt(forceSettleUserId),
+                friendId: parseInt(forceSettleFriendId),
+                currency: forceSettleCurrency,
+              });
+            }}
           >
-            Settle balance
-          </AdminTextButton>
-        </form>
-      </AdminSection>
+            <Input
+              inputMode="numeric"
+              placeholder="User ID"
+              value={forceSettleUserId}
+              onChange={(e) => setForceSettleUserId(e.target.value)}
+            />
+            <Input
+              inputMode="numeric"
+              placeholder="Other user ID"
+              value={forceSettleFriendId}
+              onChange={(e) => setForceSettleFriendId(e.target.value)}
+            />
+            <Input
+              placeholder="Currency, e.g. AUD"
+              value={forceSettleCurrency}
+              onChange={(e) => setForceSettleCurrency(e.target.value.toUpperCase())}
+            />
+            <AdminTextButton
+              type="submit"
+              className="self-start"
+              disabled={
+                !forceSettleUserId ||
+                !forceSettleFriendId ||
+                !forceSettleCurrency ||
+                forceSettle.isPending
+              }
+            >
+              Settle balance
+            </AdminTextButton>
+          </form>
+        </AdminSection>
+      ) : null}
 
       <AdminSection
         title="Pending invites"
@@ -181,7 +178,7 @@ const AdminSettingsPage: NextPageWithUser = () => {
 AdminSettingsPage.auth = true;
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
-  const session = await getServerAuthSession(context as any);
+  const session = await getServerAuthSession(context);
   if (!session?.user?.isAdmin) {
     return { redirect: { destination: '/account', permanent: false } };
   }

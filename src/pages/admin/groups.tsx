@@ -1,3 +1,4 @@
+/* oxlint-disable no-underscore-dangle -- Prisma's generated aggregate API uses the `_count` field name. */
 import type { GetServerSideProps } from 'next';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -81,7 +82,7 @@ const AdminGroupsPage: NextPageWithUser = () => {
 AdminGroupsPage.auth = true;
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
-  const session = await getServerAuthSession(context as any);
+  const session = await getServerAuthSession(context);
   if (!session?.user?.isAdmin) {
     return { redirect: { destination: '/account', permanent: false } };
   }

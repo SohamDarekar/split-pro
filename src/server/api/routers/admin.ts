@@ -6,7 +6,24 @@ import { sendSignUpEmail } from '~/server/mailer';
 import { env } from '~/env';
 import { getBaseUrl } from '~/utils/api';
 import { simplifyDebts } from '~/lib/simplify';
-import { getUnsettledUserIds } from './group';
+import { deleteAccount } from '~/server/api/services/deleteAccount';
+import {
+  getUnsettledUserIds,
+  getUserOutstandingDebts,
+  isPerExpenseMode,
+} from '~/server/api/services/outstandingService';
+import { deleteExpense } from '~/server/api/services/splitService';
+import { getUserMap } from './user';
+
+const assertActiveUser = async (userId: number) => {
+  const user = await db.user.findUnique({
+    where: { id: userId, deletedAt: null },
+    select: { id: true },
+  });
+  if (!user) {
+    throw new TRPCError({ code: 'NOT_FOUND', message: 'User not found' });
+  }
+};
 
 export const adminRouter = createTRPCRouter({
   getStats: adminProcedure.query(async () => {
@@ -38,6 +55,7 @@ export const adminRouter = createTRPCRouter({
       userCount,
       groupCount,
       expenseCount,
+      // oxlint-disable-next-line no-underscore-dangle -- Prisma's generated aggregate API
       totalExpenseAmount: totalExpenseAmount._sum.amount ?? 0n,
       recentUsers,
       recentExpenses,
@@ -54,14 +72,18 @@ export const adminRouter = createTRPCRouter({
     )
     .query(async ({ input }) => {
       const { search, page, pageSize } = input;
-      const where = search
-        ? {
-            OR: [
-              { name: { contains: search, mode: 'insensitive' as const } },
-              { email: { contains: search, mode: 'insensitive' as const } },
-            ],
-          }
-        : {};
+      // Deleted accounts only remain as placeholders on shared expenses; there is nothing to manage
+      const where = {
+        deletedAt: null,
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' as const } },
+                { email: { contains: search, mode: 'insensitive' as const } },
+              ],
+            }
+          : {}),
+      };
 
       const [users, total] = await Promise.all([
         db.user.findMany({
@@ -86,13 +108,45 @@ export const adminRouter = createTRPCRouter({
       return { users, total, page, pageSize };
     }),
 
+  /** Who still owes this user money, and whom they owe, before deleting the account. */
+  getUserOutstandingDebts: adminProcedure
+    .input(z.object({ userId: z.number() }))
+    .query(async ({ input }) => {
+      const debts = await getUserOutstandingDebts(db, input.userId);
+      const users = await getUserMap([
+        ...new Set(debts.flatMap(({ debtorId, creditorId }) => [debtorId, creditorId])),
+      ]);
+      const toPerson = (id: number) => ({
+        id,
+        name: users[id]?.name ?? null,
+        email: users[id]?.email ?? null,
+      });
+      return debts.map(({ debtorId, creditorId, currency, amount }) => ({
+        debtor: toPerson(debtorId),
+        creditor: toPerson(creditorId),
+        currency,
+        amount,
+      }));
+    }),
+
   deleteUser: adminProcedure
     .input(z.object({ userId: z.number() }))
     .mutation(async ({ input, ctx }) => {
       if (input.userId === ctx.session.user.id) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Cannot delete yourself' });
       }
-      await db.user.delete({ where: { id: input.userId } });
+      await assertActiveUser(input.userId);
+
+      if (0 < (await getUserOutstandingDebts(db, input.userId)).length) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message:
+            'This user still has outstanding balances. Settle them before deleting the user.',
+        });
+      }
+
+      // Keeps the user's expenses: deleting the row would cascade and change other people's balances
+      await deleteAccount(db, input.userId);
       return { success: true };
     }),
 
@@ -105,6 +159,7 @@ export const adminRouter = createTRPCRouter({
           message: 'Cannot modify your own admin status',
         });
       }
+      await assertActiveUser(input.userId);
       await db.user.update({ where: { id: input.userId }, data: { isAdmin: input.isAdmin } });
       return { success: true };
     }),
@@ -144,7 +199,7 @@ export const adminRouter = createTRPCRouter({
       include: {
         createdBy: { select: { id: true, name: true, email: true } },
         groupUsers: {
-          include: { user: { select: { id: true, name: true, email: true } } },
+          include: { user: { select: { id: true, name: true, email: true, deletedAt: true } } },
           orderBy: { userId: 'asc' },
         },
         groupBalances: true,
@@ -156,15 +211,10 @@ export const adminRouter = createTRPCRouter({
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
     }
 
-    let outstandingUserIds: number[];
-    if ('per_expense' === env.SETTLEMENT_MODE) {
-      outstandingUserIds = await getUnsettledUserIds(group.id);
-    } else {
-      const balances = group.simplifyDebts
-        ? simplifyDebts(group.groupBalances)
-        : group.groupBalances;
-      outstandingUserIds = balances.filter((b) => 0n !== b.amount).map((b) => b.userId);
-    }
+    const balances = group.simplifyDebts ? simplifyDebts(group.groupBalances) : group.groupBalances;
+    const outstandingUserIds = isPerExpenseMode()
+      ? await getUnsettledUserIds(db, group.id)
+      : balances.filter((b) => 0n !== b.amount).map((b) => b.userId);
 
     const { groupBalances: _, ...rest } = group;
     return { ...rest, outstandingUserIds: [...new Set(outstandingUserIds)] };
@@ -232,7 +282,10 @@ export const adminRouter = createTRPCRouter({
     .input(z.object({ groupId: z.number(), userId: z.number() }))
     .mutation(async ({ input }) => {
       const member = await db.groupUser.findUnique({
-        where: { groupId_userId: { groupId: input.groupId, userId: input.userId } },
+        where: {
+          groupId_userId: { groupId: input.groupId, userId: input.userId },
+          user: { deletedAt: null },
+        },
       });
       if (!member) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: 'Owner must be a group member' });
@@ -286,10 +339,8 @@ export const adminRouter = createTRPCRouter({
   deleteExpense: adminProcedure
     .input(z.object({ expenseId: z.string() }))
     .mutation(async ({ input, ctx }) => {
-      await db.expense.update({
-        where: { id: input.expenseId },
-        data: { deletedAt: new Date(), deletedBy: ctx.session.user.id },
-      });
+      // Also deletes the other half of a currency conversion and stops a recurrence template
+      await deleteExpense(input.expenseId, ctx.session.user.id);
       return { success: true };
     }),
 
@@ -336,6 +387,7 @@ export const adminRouter = createTRPCRouter({
       registrationsDisabled: registrationsDisabled?.value === 'true',
       inviteOnly: env.INVITE_ONLY,
       disableEmailSignup: env.DISABLE_EMAIL_SIGNUP,
+      settlementMode: env.SETTLEMENT_MODE,
     };
   }),
 
@@ -359,6 +411,14 @@ export const adminRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ input }) => {
+      // Running balances ignore settledAt, so this would silently do nothing in accumulated mode
+      if (!isPerExpenseMode()) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Only available when expenses are settled one by one',
+        });
+      }
+
       const now = new Date();
       // Settle all unsettled expense participants between these two users for the given currency
       await db.expenseParticipant.updateMany({

@@ -64,7 +64,7 @@ const AdminExpensesPage: NextPageWithUser = () => {
                     {expense.group ? ` · ${expense.group.name}` : ''}
                   </div>
                 </div>
-                <div className="flex gap-4">
+                <div className="flex gap-2">
                   <AdminTextButton
                     onClick={() => setExpanded(expanded === expense.id ? null : expense.id)}
                   >
@@ -72,7 +72,8 @@ const AdminExpensesPage: NextPageWithUser = () => {
                   </AdminTextButton>
                   <ConfirmAction
                     label="Delete"
-                    confirmLabel="Delete expense"
+                    title="Delete expense"
+                    description={`Delete "${expense.name}" for everyone on it? You can restore it from its page.`}
                     disabled={deleteExpense.isPending}
                     onConfirm={() => deleteExpense.mutate({ expenseId: expense.id })}
                   />
@@ -111,7 +112,7 @@ const AdminExpensesPage: NextPageWithUser = () => {
 AdminExpensesPage.auth = true;
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
-  const session = await getServerAuthSession(context as any);
+  const session = await getServerAuthSession(context);
   if (!session?.user?.isAdmin) {
     return { redirect: { destination: '/account', permanent: false } };
   }

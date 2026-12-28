@@ -4,10 +4,11 @@ import { signOut, useSession } from 'next-auth/react';
 import { useTranslation } from 'next-i18next';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { AccentColorPicker } from '~/components/Account/AccentColorPicker';
 import { AccountButton } from '~/components/Account/AccountButton';
+import { DeleteAccount } from '~/components/Account/DeleteAccount';
 import { DownloadAppDrawer } from '~/components/Account/DownloadAppDrawer';
 import { SubmitFeedback } from '~/components/Account/SubmitFeedback';
 import { SubscribeNotification } from '~/components/Account/SubscribeNotification';
@@ -47,14 +48,11 @@ const AccountPage: NextPageWithUser<{
   setMaxUploadFileSizeMB(maxUploadFileSizeMB);
 
   const [downloading, setDownloading] = useState(false);
-  const [accentColor, setAccentColor] = useState<AccentColor>(DEFAULT_ACCENT_COLOR);
-
-  useEffect(() => {
-    const savedAccentColor = userQuery.data?.accentColor;
-    if (savedAccentColor && isAccentColor(savedAccentColor)) {
-      setAccentColor(savedAccentColor);
-    }
-  }, [userQuery.data?.accentColor]);
+  const [pickedAccentColor, setAccentColor] = useState<AccentColor | null>(null);
+  const savedAccentColor = userQuery.data?.accentColor;
+  const accentColor =
+    pickedAccentColor ??
+    (savedAccentColor && isAccentColor(savedAccentColor) ? savedAccentColor : DEFAULT_ACCENT_COLOR);
 
   const downloadData = useCallback(async () => {
     setDownloading(true);
@@ -86,7 +84,10 @@ const AccountPage: NextPageWithUser<{
     [updateDetailsMutation, utils.user.me, t],
   );
 
-  const header = useMemo(() => <div className="text-3xl font-semibold">Account</div>, []);
+  const header = useMemo(
+    () => <div className="text-3xl font-semibold">{t('account.title')}</div>,
+    [t],
+  );
 
   const onSignOut = useCallback(async () => {
     await signOut({ redirect: false });
@@ -135,7 +136,7 @@ const AccountPage: NextPageWithUser<{
 
           <AccountButton href="/account/bill-reminders">
             <Bell className="size-5 text-purple-500" />
-            Bill Reminders
+            {t('bill_reminders.title')}
           </AccountButton>
 
           <AccentColorPicker accentColor={accentColor} onAccentColorChange={setAccentColor} />
@@ -162,7 +163,7 @@ const AccountPage: NextPageWithUser<{
           {session?.user?.isAdmin && (
             <AccountButton href="/admin">
               <ShieldCheck className="text-primary size-5" />
-              Admin Panel
+              {t('account.admin_panel')}
             </AccountButton>
           )}
         </div>
@@ -176,6 +177,9 @@ const AccountPage: NextPageWithUser<{
             {t('account.logout')}
           </Button>
         </div>
+        <div className="mt-6 flex justify-center">
+          <DeleteAccount />
+        </div>
       </MainLayout>
     </>
   );
@@ -186,7 +190,7 @@ AccountPage.auth = true;
 export const getServerSideProps: GetServerSideProps = async (context) => ({
   props: {
     feedbackPossible: Boolean(env.FEEDBACK_EMAIL),
-    bankConnectionEnabled: Boolean(isBankConnectionConfigured()),
+    bankConnectionEnabled: isBankConnectionConfigured(),
     bankConnection: whichBankConnectionConfigured(),
     ...(await customServerSideTranslations(context.locale, ['common', 'currencies'])),
     maxUploadFileSizeMB: env.UPLOAD_MAX_FILE_SIZE_MB,

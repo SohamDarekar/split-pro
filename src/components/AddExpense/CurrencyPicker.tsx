@@ -1,13 +1,13 @@
 import { memo, useCallback, useMemo } from 'react';
 
-import { CURRENCIES, type CurrencyCode, parseCurrencyCode } from '~/lib/currency';
+import { CURRENCIES, type CurrencyCode, isCurrencyCode, parseCurrencyCode } from '~/lib/currency';
 
 import { useTranslationWithUtils } from '~/hooks/useTranslationWithUtils';
 import { GeneralPicker } from '../GeneralPicker';
 import { Button } from '../ui/button';
 import { useCurrencyPreferenceStore } from '~/store/currencyPreferenceStore';
 
-function CurrencyPickerInner({
+const CurrencyPickerInner = ({
   className,
   currentCurrency,
   onCurrencyPick,
@@ -17,7 +17,7 @@ function CurrencyPickerInner({
   currentCurrency?: CurrencyCode | null;
   onCurrencyPick: (currency: CurrencyCode | null) => void;
   allowClear?: boolean;
-}) {
+}) => {
   const { t, getCurrencyName } = useTranslationWithUtils(['currencies']);
   const { recentCurrencies, addToRecentCurrencies } = useCurrencyPreferenceStore();
 
@@ -53,7 +53,7 @@ function CurrencyPickerInner({
     const baseItems = Object.values(CURRENCIES);
     const uniqueItems = [
       ...recentCurrencyObjects,
-      ...baseItems.filter((c) => !recentCurrencies.includes(c.code as CurrencyCode)),
+      ...baseItems.filter((c) => !isCurrencyCode(c.code) || !recentCurrencies.includes(c.code)),
     ];
     return uniqueItems;
   }, [recentCurrencyObjects, recentCurrencies]);
@@ -79,6 +79,17 @@ function CurrencyPickerInner({
     [],
   );
   const extractKey = extractValue;
+  const extractKeywords = useCallback(
+    (currency: { code: CurrencyCode } | { code: '__CLEAR__' }) => {
+      if ('__CLEAR__' === currency.code) {
+        return [];
+      }
+
+      const translatedName = getCurrencyName(currency.code);
+      return [translatedName];
+    },
+    [getCurrencyName],
+  );
   const selectedOption = useCallback(
     (currency: { code: CurrencyCode } | { code: '__CLEAR__' }) =>
       '__CLEAR__' === currency.code ? currentCurrency === null : currency.code === currentCurrency,
@@ -113,10 +124,11 @@ function CurrencyPickerInner({
       items={renderedItems}
       extractValue={extractValue}
       extractKey={extractKey}
+      extractKeywords={extractKeywords}
       selected={selectedOption}
       render={renderCurrencyItem}
     />
   );
-}
+};
 
 export const CurrencyPicker = memo(CurrencyPickerInner);

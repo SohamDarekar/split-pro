@@ -1,6 +1,7 @@
+/* oxlint-disable no-underscore-dangle -- Prisma's generated aggregate API uses the `_count` field name. */
 import type { GetServerSideProps } from 'next';
 import { useRouter } from 'next/router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -12,13 +13,11 @@ import {
   AdminTextButton,
   ConfirmAction,
 } from '~/components/Admin/AdminLayout';
+import { Input } from '~/components/ui/input';
 import { getServerAuthSession } from '~/server/auth';
 import { type NextPageWithUser } from '~/types';
 import { api } from '~/utils/api';
 import { customServerSideTranslations } from '~/utils/i18n/server';
-
-const inputClassName =
-  'border-border focus:border-foreground min-w-0 flex-1 rounded-md border bg-transparent px-3 py-2 text-sm outline-none';
 
 const AdminGroupPage: NextPageWithUser = () => {
   const router = useRouter();
@@ -27,14 +26,9 @@ const AdminGroupPage: NextPageWithUser = () => {
   const groupQuery = api.admin.getGroup.useQuery({ groupId }, { enabled: !isNaN(groupId) });
   const group = groupQuery.data;
 
-  const [name, setName] = useState('');
+  const [draftName, setName] = useState<string | null>(null);
+  const name = draftName ?? group?.name ?? '';
   const [email, setEmail] = useState('');
-
-  useEffect(() => {
-    if (group) {
-      setName(group.name);
-    }
-  }, [group]);
 
   const onError = (e: { message: string }) => toast.error(e.message);
   const refetch = () => void groupQuery.refetch();
@@ -111,11 +105,7 @@ const AdminGroupPage: NextPageWithUser = () => {
                 renameGroup.mutate({ groupId, name });
               }}
             >
-              <input
-                className={inputClassName}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
+              <Input value={name} onChange={(e) => setName(e.target.value)} />
               <AdminTextButton
                 type="submit"
                 disabled={isBusy || '' === name.trim() || name === group.name}
@@ -153,7 +143,12 @@ const AdminGroupPage: NextPageWithUser = () => {
                         </AdminTextButton>
                         <ConfirmAction
                           label="Remove"
-                          confirmLabel={hasOutstanding ? 'Remove anyway' : 'Confirm remove'}
+                          title="Remove member"
+                          description={
+                            hasOutstanding
+                              ? `${user.name ?? user.email} has an unsettled balance in this group. Remove anyway?`
+                              : `Remove ${user.name ?? user.email} from this group?`
+                          }
                           disabled={isBusy}
                           onConfirm={() => removeMember.mutate({ groupId, userId: user.id })}
                         />
@@ -177,8 +172,7 @@ const AdminGroupPage: NextPageWithUser = () => {
                 addMember.mutate({ groupId, email });
               }}
             >
-              <input
-                className={inputClassName}
+              <Input
                 type="email"
                 placeholder="Email of an existing user"
                 value={email}
@@ -198,7 +192,8 @@ const AdminGroupPage: NextPageWithUser = () => {
                 </span>
                 <ConfirmAction
                   label="Delete group"
-                  confirmLabel="Delete permanently"
+                  title="Delete group"
+                  description="This deletes the group and all of its expenses for everyone. It can't be undone."
                   disabled={deleteGroup.isPending}
                   onConfirm={() => deleteGroup.mutate({ groupId })}
                 />
@@ -214,7 +209,7 @@ const AdminGroupPage: NextPageWithUser = () => {
 AdminGroupPage.auth = true;
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
-  const session = await getServerAuthSession(context as any);
+  const session = await getServerAuthSession(context);
   if (!session?.user?.isAdmin) {
     return { redirect: { destination: '/account', permanent: false } };
   }

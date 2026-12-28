@@ -1,8 +1,12 @@
+import { ChevronLeftIcon } from 'lucide-react';
 import Head from 'next/head';
 import Link from 'next/link';
 import React from 'react';
 
 import MainLayout from '~/components/Layout/MainLayout';
+import { SimpleConfirmationDialog } from '~/components/SimpleConfirmationDialog';
+import { Button } from '~/components/ui/button';
+import { Input } from '~/components/ui/input';
 import { cn } from '~/lib/utils';
 
 export const AdminLayout: React.FC<{
@@ -15,14 +19,12 @@ export const AdminLayout: React.FC<{
       <title>{`${title} · Admin`}</title>
     </Head>
     <MainLayout
-      header={
-        <div className="flex items-baseline gap-4">
-          {backHref ? (
-            <Link href={backHref} className="text-muted-foreground hover:text-foreground text-sm">
-              Back
-            </Link>
-          ) : null}
-          <span className="text-xl font-semibold">{title}</span>
+      title={
+        <div className="flex items-center gap-2">
+          <Link href={backHref ?? '/account'} aria-label="Back">
+            <ChevronLeftIcon className="mr-1 h-6 w-6" />
+          </Link>
+          <p className="text-[16px] font-normal">{title}</p>
         </div>
       }
     >
@@ -47,63 +49,62 @@ export const AdminSection: React.FC<{
 
 /** Bordered list; children should be AdminRow elements. */
 export const AdminList: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="divide-border border-border divide-y rounded-md border">{children}</div>
+  <div className="divide-border border-border divide-y rounded-xl border">{children}</div>
 );
 
 export const AdminRow: React.FC<{ children: React.ReactNode; className?: string }> = ({
   children,
   className,
 }) => (
-  <div className={cn('flex items-center justify-between gap-4 px-3 py-2.5', className)}>
+  <div className={cn('flex items-center justify-between gap-4 px-4 py-3', className)}>
     {children}
   </div>
 );
 
 export const AdminTextButton: React.FC<
-  React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'default' | 'danger' }
+  React.ComponentProps<typeof Button> & { tone?: 'default' | 'danger' }
 > = ({ tone = 'default', className, ...props }) => (
-  <button
+  <Button
     type="button"
-    className={cn(
-      'text-sm underline-offset-4 hover:underline disabled:opacity-50 disabled:hover:no-underline',
-      'danger' === tone ? 'text-red-500' : 'text-foreground',
-      className,
-    )}
+    size="sm"
+    variant="secondary"
+    className={cn('danger' === tone && 'text-red-500', className)}
     {...props}
   />
 );
 
-/** Two-step inline confirm for destructive actions. */
+/** Asks for confirmation before a destructive action. */
 export const ConfirmAction: React.FC<{
   label: string;
-  confirmLabel?: string;
+  title: string;
+  description: React.ReactNode;
   disabled?: boolean;
+  /** Hides the confirm button when the action is not possible; explain why in the description. */
+  blocked?: boolean;
+  onOpenChange?: (open: boolean) => void;
   onConfirm: () => void;
-}> = ({ label, confirmLabel = 'Confirm', disabled, onConfirm }) => {
-  const [confirming, setConfirming] = React.useState(false);
-
-  if (!confirming) {
-    return (
-      <AdminTextButton tone="danger" disabled={disabled} onClick={() => setConfirming(true)}>
-        {label}
-      </AdminTextButton>
-    );
-  }
+}> = ({ label, title, description, disabled = false, blocked, onOpenChange, onConfirm }) => {
+  const [open, setOpen] = React.useState(false);
+  const handleOpenChange = (value: boolean) => {
+    setOpen(value);
+    onOpenChange?.(value);
+  };
 
   return (
-    <span className="flex gap-3">
-      <AdminTextButton
-        tone="danger"
-        disabled={disabled}
-        onClick={() => {
-          setConfirming(false);
-          onConfirm();
-        }}
-      >
-        {confirmLabel}
+    <SimpleConfirmationDialog
+      title={title}
+      description={description}
+      hasPermission={!blocked}
+      loading={disabled}
+      variant="destructive"
+      open={open}
+      onOpenChange={handleOpenChange}
+      onConfirm={onConfirm}
+    >
+      <AdminTextButton tone="danger" disabled={disabled}>
+        {label}
       </AdminTextButton>
-      <AdminTextButton onClick={() => setConfirming(false)}>Cancel</AdminTextButton>
-    </span>
+    </SimpleConfirmationDialog>
   );
 };
 
@@ -112,9 +113,9 @@ export const AdminSearch: React.FC<{
   placeholder: string;
   onChange: (value: string) => void;
 }> = ({ value, placeholder, onChange }) => (
-  <input
-    className="border-border focus:border-foreground w-full rounded-md border bg-transparent px-3 py-2 text-sm outline-none"
+  <Input
     placeholder={placeholder}
+    aria-label={placeholder}
     value={value}
     onChange={(e) => onChange(e.target.value)}
   />

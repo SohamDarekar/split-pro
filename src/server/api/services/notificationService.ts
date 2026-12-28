@@ -1,5 +1,6 @@
 import { BillReminderStatus, SplitType } from '@prisma/client';
-import { isCurrencyCode } from '~/lib/currency';
+import { DEFAULT_CURRENCY, isCurrencyCode } from '~/lib/currency';
+import { SubscriptionEndpointSchema } from '~/types/notifications';
 import { type PushMessage } from '~/types';
 
 import { db } from '~/server/db';
@@ -22,15 +23,12 @@ import {
 
 export const getSubscriptionEndpoint = (subscription: string) => {
   try {
-    const parsed = JSON.parse(subscription) as { endpoint?: string };
-    if ('string' === typeof parsed.endpoint && '' !== parsed.endpoint) {
-      return parsed.endpoint;
-    }
+    const parsed: unknown = JSON.parse(subscription);
+    const validated = SubscriptionEndpointSchema.safeParse(parsed);
+    return validated.success ? validated.data.endpoint : null;
   } catch {
     return null;
   }
-
-  return null;
 };
 
 const removeStalePushSubscriptions = async (
@@ -73,7 +71,7 @@ export const sendPushNotificationToUsers = async (userIds: number[], pushData: P
   const pushResults = await Promise.all(
     subscriptions.map(async (s) => {
       const result = await pushNotification(s.subscription, pushData);
-      return { ...result, userId: s.userId, endpoint: s.endpoint };
+      return Object.assign(result, { userId: s.userId, endpoint: s.endpoint });
     }),
   );
 
@@ -91,7 +89,11 @@ export const sendPushNotificationToUsers = async (userIds: number[], pushData: P
   };
 };
 
-export async function sendExpensePushNotification(expenseId: string) {
+export async function sendExpensePushNotification(
+  expenseId: string,
+  editorId?: number,
+  previousParticipantIds: number[] = [],
+) {
   const expense = await db.expense.findUnique({
     where: {
       id: expenseId,
@@ -161,7 +163,7 @@ export async function sendExpensePushNotification(expenseId: string) {
 
   const formatAmount = (currency: string, amount: bigint) => {
     const { toUIString } = getCurrencyHelpers({
-      currency: isCurrencyCode(currency) ? currency : 'AUD',
+      currency: isCurrencyCode(currency) ? currency : DEFAULT_CURRENCY,
     });
     return toUIString(amount);
   };
@@ -218,10 +220,17 @@ export async function sendExpensePushNotification(expenseId: string) {
     },
   };
 
-  await sendPushNotificationToUsers(
-    participants.map((p) => p.userId),
-    pushData,
-  );
+  const recipients =
+    undefined !== editorId
+      ? [
+          ...new Set([
+            expense.paidBy,
+            ...expense.expenseParticipants.map((p) => p.userId),
+            ...previousParticipantIds,
+          ]),
+        ].filter((id) => id !== editorId)
+      : participants.map((p) => p.userId);
+  await sendPushNotificationToUsers(recipients, pushData);
 }
 
 export async function sendGroupSimplifyDebtsToggleNotification(
@@ -331,53 +340,6 @@ export async function sendExpenseUnsettledNotification(expenseId: string, debtor
     });
   } catch (error) {
     console.error('Error sending expense unsettled notification', error);
-  }
-}
-
-export async function sendExpenseCommentNotification(noteId: string) {
-  try {
-    const note = await db.expenseNote.findUnique({
-      where: { id: noteId },
-      select: {
-        note: true,
-        createdById: true,
-        createdBy: { select: { name: true, email: true } },
-        expense: {
-          select: {
-            id: true,
-            name: true,
-            paidBy: true,
-            addedBy: true,
-            expenseParticipants: { select: { userId: true } },
-            expenseNotes: { select: { createdById: true } },
-          },
-        },
-      },
-    });
-
-    if (!note) {
-      return;
-    }
-
-    const { expense } = note;
-    const recipients = new Set<number>([
-      expense.paidBy,
-      expense.addedBy,
-      ...expense.expenseParticipants.map(({ userId }) => userId),
-      ...expense.expenseNotes.map(({ createdById }) => createdById),
-    ]);
-    recipients.delete(note.createdById);
-
-    const authorName = note.createdBy.name ?? note.createdBy.email ?? 'Someone';
-    const preview = 80 < note.note.length ? `${note.note.slice(0, 77)}...` : note.note;
-
-    await sendPushNotificationToUsers([...recipients], {
-      title: `${authorName} commented on ${expense.name}`,
-      message: preview,
-      data: { url: `/expenses/${expense.id}` },
-    });
-  } catch (error) {
-    console.error('Error sending expense comment notification', error);
   }
 }
 
@@ -499,9 +461,12 @@ export async function checkPaymentReminders() {
       where: {
         settledAt: null,
         amount: { not: 0n },
+        // A deleted account can neither pay nor be paid, so nobody is reminded about it
+        user: { deletedAt: null },
         expense: {
           deletedAt: null,
           splitType: { not: SplitType.SETTLEMENT },
+          paidByUser: { deletedAt: null },
         },
       },
       include: {
@@ -657,10 +622,13 @@ export async function checkBillReminderNotifications() {
     await refreshOverdueStatuses();
 
     const reminders = await db.billReminder.findMany({
-      where: { status: { in: [BillReminderStatus.UPCOMING, BillReminderStatus.PAST_DUE] } },
+      where: {
+        status: { in: [BillReminderStatus.UPCOMING, BillReminderStatus.PAST_DUE] },
+        creator: { deletedAt: null },
+      },
       include: {
         group: { select: { id: true, name: true } },
-        members: true,
+        members: { where: { user: { deletedAt: null } } },
         creator: { select: { id: true } },
       },
     });

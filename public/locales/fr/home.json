@@ -1,24 +1,28 @@
 {
   "features": {
-    "bank_connection": {
-      "description": "Ajoute tes dépenses plus rapidement grâce à l'intégration des services inter-bancaires GoCardless et Plaid",
-      "title": "Connexion à ta banque"
-    },
     "currency_conversion": {
       "description": "Convertis rapidement les dépenses entre plusieurs devises, avec le taux de change actuel ou antérieur",
       "title": "Conversion monétaire"
     },
+    "recurring_transactions": {
+      "description": "Enregistre des dépenses récurrentes pour tes abonnements, ton loyer ou n'importe quelle dépense régulière à partager.",
+      "title": "Dépenses récurrentes"
+    },
     "debt_simplification": {
-      "description": "Simplifie automatiquement les dettes des groupes et réduis le nombre de transactions à faire entre ami⋅es.",
+      "description": "Simplifie automatiquement les dettes des groupes et réduis le nombre de transactions à faire entre potes.",
       "title": "Simplification des dettes"
     },
     "groups_and_friends": {
       "description": "Tu peux créer de multiples groupes, ou simplement gérer ton solde avec les autres. Tout sera regroupé sur ton tableau de bord !",
-      "title": "Groupes et ami⋅es"
+      "title": "Groupes et contacts"
     },
     "i18": {
       "description": "L'appli est disponible dans de multiples langues pour rendre le partage des dépenses accessible partout.",
       "title": "International"
+    },
+    "bank_connection": {
+      "title": "Connexion à ta banque",
+      "description": "Ajoute tes dépenses plus rapidement grâce à l'intégration des services inter-bancaires GoCardless et Plaid"
     },
     "import_splitwise": {
       "description": "Pas besoin de d'importer manuellement tous les soldes. Tu peux importer les membres et groupes de ton Splitwise.",
@@ -40,10 +44,6 @@
       "description": "Tu aimes avoir l'app sur mobile ? Pas de souci : tu peux mettre un raccourci et ça fonctionne pareil !",
       "title": "App PWA (Appli Web Progressive)"
     },
-    "recurring_transactions": {
-      "description": "Enregistre des dépenses récurrentes pour tes abonnements, ton loyer ou n'importe quelle dépense régulière à partager.",
-      "title": "Dépenses récurrentes"
-    },
     "title": "Fonctionnalités",
     "unequal_split": {
       "description": "Des options de répartition des dépenses avancée. Par parts, pourcentages, ou montants précis, avec possibilité d'ajustement manuel.",
@@ -60,15 +60,13 @@
   "hero": {
     "add_expense_button": "Nouvelle dépense",
     "star_github_button": "Soutiens-nous sur GitHub",
-    "subtitle_link": "open source",
-    "subtitle_part1": "Une alternative",
-    "subtitle_part2": "à Splitwise",
-    "title_highlight": "gratuitement",
-    "title_part1": "Répartissez vos dépenses entre ami⋅es"
+    "image_alt": "Prévisualisation de l'application SplitPro",
+    "title_rich": "Partage tes dépenses avec tes potes <highlight>gratuitement</highlight>.",
+    "subtitle_rich": "Une alternative <sourceLink>open source</sourceLink> à SplitWise."
   },
   "meta": {
-    "description": "SplitPro : partagez gratuitement vos dépenses entre ami⋅es",
-    "title": "SplitPro : partagez gratuitement vos dépenses entre ami⋅es"
+    "description": "SplitPro : partagez gratuitement vos dépenses entre potes",
+    "title": "SplitPro : partagez gratuitement vos dépenses entre potes"
   },
   "nav": {
     "app_name": "SplitPro",

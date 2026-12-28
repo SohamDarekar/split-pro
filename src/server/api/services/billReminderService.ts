@@ -206,6 +206,9 @@ export async function submitBillReminderAmount(
   }
 
   const memberIds = reminder.members.map((m) => m.userId);
+  if (0 === memberIds.length) {
+    throw new Error('Select at least one member to split the bill between');
+  }
   const participants = computeEqualSplitParticipants(amount, requestorId, memberIds);
 
   const expense = await createExpense(
