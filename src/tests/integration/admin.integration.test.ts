@@ -111,4 +111,46 @@ describe('admin panel', () => {
     await admin.forceSettleBalance(input);
     expect(await admin.getUserOutstandingDebts({ userId: member.id })).toEqual([]);
   });
+
+  it('should force settle only what the two owe each other, not what they owe a third person', async () => {
+    jest.replaceProperty(env, 'SETTLEMENT_MODE', 'per_expense');
+    const { admin, owner, member, outsider: payer, group, expenseId } = await debtScenario();
+    const caller = callerFor(owner.id);
+    await caller.group.addMembers({ groupId: group.id, userIds: [payer.id] });
+    const three = (paidBy: number, others: number[], currency = 'USD') => ({
+      ...expenseInput(paidBy, others[0]!, { groupId: group.id, amount: 3000n, currency }),
+      participants: [
+        { userId: paidBy, amount: 2000n },
+        ...others.map((userId) => ({ userId, amount: -1000n })),
+      ],
+    });
+    const [thirdPaid] = await caller.expense.addOrEditExpense(
+      three(payer.id, [owner.id, member.id]),
+    );
+    const [memberPaid] = await caller.expense.addOrEditExpense(
+      three(member.id, [owner.id, payer.id]),
+    );
+    const [otherCurrency] = await caller.expense.addOrEditExpense(
+      three(owner.id, [member.id, payer.id], 'EUR'),
+    );
+
+    await admin.forceSettleBalance({ userId: member.id, friendId: owner.id, currency: 'USD' });
+
+    const settled = await db.expenseParticipant.findMany({
+      where: { settledAt: { not: null } },
+      select: { expenseId: true, userId: true },
+    });
+    expect(settled).toHaveLength(2);
+    expect(settled).toEqual(
+      expect.arrayContaining([
+        { expenseId, userId: member.id },
+        { expenseId: memberPaid!.id, userId: owner.id },
+      ]),
+    );
+    expect(
+      await db.expenseParticipant.count({
+        where: { expenseId: { in: [thirdPaid!.id, otherCurrency!.id] }, settledAt: { not: null } },
+      }),
+    ).toBe(0);
+  });
 });

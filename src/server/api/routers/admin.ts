@@ -11,6 +11,7 @@ import {
   getUnsettledUserIds,
   getUserOutstandingDebts,
   isPerExpenseMode,
+  unsettledShareWhere,
 } from '~/server/api/services/outstandingService';
 import { deleteExpense } from '~/server/api/services/splitService';
 import { getUserMap } from './user';
@@ -419,37 +420,19 @@ export const adminRouter = createTRPCRouter({
         });
       }
 
-      const now = new Date();
-      // Settle all unsettled expense participants between these two users for the given currency
+      // Only shares one of the two owes directly to the other. When someone else paid, both may be on
+      // The expense, but their shares are owed to that third person.
+      const { userId, friendId, currency } = input;
       await db.expenseParticipant.updateMany({
         where: {
-          settledAt: null,
-          userId: input.userId,
-          expense: {
-            currency: input.currency,
-            deletedAt: null,
-            OR: [
-              { paidBy: input.friendId },
-              { expenseParticipants: { some: { userId: input.friendId } } },
-            ],
-          },
+          ...unsettledShareWhere,
+          OR: [
+            { userId, expense: { paidBy: friendId } },
+            { userId: friendId, expense: { paidBy: userId } },
+          ],
+          expense: { ...unsettledShareWhere.expense, currency },
         },
-        data: { settledAt: now },
-      });
-      await db.expenseParticipant.updateMany({
-        where: {
-          settledAt: null,
-          userId: input.friendId,
-          expense: {
-            currency: input.currency,
-            deletedAt: null,
-            OR: [
-              { paidBy: input.userId },
-              { expenseParticipants: { some: { userId: input.userId } } },
-            ],
-          },
-        },
-        data: { settledAt: now },
+        data: { settledAt: new Date() },
       });
       return { success: true };
     }),
