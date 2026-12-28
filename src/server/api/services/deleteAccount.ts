@@ -7,6 +7,16 @@ import { deleteAccountAvatar } from './deleteAccountAvatar';
 
 export const DELETED_USER_NAME = 'Deleted user';
 
+/**
+ * Prisma reports a conflict during a query as P2034, but one found while committing as the driver
+ * adapter's own error.
+ */
+const isWriteConflict = (error: unknown) =>
+  (error instanceof Prisma.PrismaClientKnownRequestError && 'P2034' === error.code) ||
+  (error instanceof Error &&
+    'DriverAdapterError' === error.name &&
+    'TransactionWriteConflict' === error.message);
+
 /** Keep the user as a tombstone: deleting it would cascade into shared expenses. */
 export const deleteAccount = async (
   db: PrismaClient,
@@ -97,11 +107,7 @@ export const deleteAccount = async (
       console.error('Failed to remove deleted account avatar', userId, error);
     });
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      'P2034' === error.code &&
-      2 > attempt
-    ) {
+    if (isWriteConflict(error) && 2 > attempt) {
       return deleteAccount(db, userId, attempt + 1);
     }
     throw error;
