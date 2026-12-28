@@ -192,12 +192,12 @@ export const groupMethods = {
       return group;
     }
 
+    const memberIds = new Set(group.groupUsers.map((gu) => gu.userId));
     if (group.simplifyDebts) {
-      group.groupBalances = simplifyDebts(group.groupBalances);
+      group.groupBalances = simplifyDebts(group.groupBalances, memberIds);
     }
 
     // Guests: users with balances from group expenses who aren't group members
-    const memberIds = new Set(group.groupUsers.map((gu) => gu.userId));
     const guestIds = [
       ...new Set(group.groupBalances.flatMap((b) => [b.userId, b.friendId])),
     ].filter((id) => !memberIds.has(id));

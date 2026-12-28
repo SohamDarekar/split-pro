@@ -1,6 +1,40 @@
 import type { BalanceView as GroupBalance } from '@prisma/client';
 
-export function simplifyDebts(groupBalances: GroupBalance[]): GroupBalance[] {
+/**
+ * Takes out the debts of guests, meaning anyone outside `memberIds`, so simplifying the rest cannot
+ * pair a guest with someone they never shared an expense with. Moving whole debts keeps everyone's
+ * total. Guests who are even overall stay in, since simplifying clears their debts without pairing
+ * them with anyone; that includes members who settled up before leaving.
+ */
+const separateGuestDebts = (
+  balances: GroupBalance[],
+  memberIds: ReadonlySet<number>,
+): { guestDebts: GroupBalance[]; otherDebts: GroupBalance[] } => {
+  const totals = balances.reduce<Map<number, bigint>>(
+    (acc, { userId, amount }) => acc.set(userId, (acc.get(userId) ?? 0n) + amount),
+    new Map(),
+  );
+  const isOpenGuest = (id: number) => !memberIds.has(id) && 0n !== (totals.get(id) ?? 0n);
+  const isGuestDebt = ({ userId, friendId }: GroupBalance) =>
+    isOpenGuest(userId) || isOpenGuest(friendId);
+
+  const guestDebts = balances.filter(isGuestDebt);
+  if (0 === guestDebts.length) {
+    return { guestDebts, otherDebts: balances };
+  }
+  // Without these debts, a guest who was even may no longer be
+  const rest = separateGuestDebts(
+    balances.filter((balance) => !isGuestDebt(balance)),
+    memberIds,
+  );
+  return { guestDebts: [...guestDebts, ...rest.guestDebts], otherDebts: rest.otherDebts };
+};
+
+/** Pass `memberIds` for a group that can have guests, whose own debts are then left as they are. */
+export function simplifyDebts(
+  groupBalances: GroupBalance[],
+  memberIds?: ReadonlySet<number>,
+): GroupBalance[] {
   const currencies = new Set(groupBalances.map((balance) => balance.currency));
   const nodes = new Set<number>();
   groupBalances.forEach((balance) => {
@@ -11,8 +45,13 @@ export function simplifyDebts(groupBalances: GroupBalance[]): GroupBalance[] {
 
   for (const currency of currencies) {
     const balances = groupBalances.filter((balance) => balance.currency === currency);
-    const simplified = simplifyDebtsForSingleCurrency(balances, Array.from(nodes.values()));
-    result.push(...simplified);
+    const { guestDebts, otherDebts } = memberIds
+      ? separateGuestDebts(balances, memberIds)
+      : { guestDebts: [], otherDebts: balances };
+    result.push(
+      ...guestDebts,
+      ...simplifyDebtsForSingleCurrency(otherDebts, Array.from(nodes.values())),
+    );
   }
 
   return result;

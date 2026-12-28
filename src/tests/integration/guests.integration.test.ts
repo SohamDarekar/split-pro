@@ -1,7 +1,7 @@
 import { env } from '~/env';
 
 import { db } from './database';
-import { expenseInput, testScenario } from './factories';
+import { expenseInput, testScenario, testUser } from './factories';
 import { callerFor } from './trpc';
 
 /** A group of owner and member, with one private expense and one that includes a guest. */
@@ -132,6 +132,63 @@ describe('group expense guests', () => {
       expect(
         (await callerFor(owner.id).expense.getAllExpenses({ search: 'zanzibar' })).items,
       ).toHaveLength(2);
+    });
+  });
+
+  describe('Simplified debts', () => {
+    it('should never show a guest a balance with someone they shared no expense with', async () => {
+      const { owner, member, outsider: guest, group } = await testScenario();
+      const third = await testUser();
+      const caller = callerFor(owner.id);
+      await caller.group.addMembers({ groupId: group.id, userIds: [third.id] });
+      const add = (payer: number, debtor: number) =>
+        caller.expense.addOrEditExpense(expenseInput(payer, debtor, { groupId: group.id }));
+      // The guest owes the owner, the owner owes the member, the member owes the third person
+      await add(owner.id, guest.id);
+      await add(member.id, owner.id);
+      await add(third.id, member.id);
+
+      const everyone = [owner, member, guest, third];
+      const seen = () =>
+        Promise.all(
+          everyone.map(async ({ id }) => {
+            const { balances } = await callerFor(id).expense.getBalances();
+            const open = balances.flatMap(({ friendId, currencies }) =>
+              currencies.map(({ amount }) => ({ friendId, amount })),
+            );
+            return { open, total: open.reduce((sum, { amount }) => sum + amount, 0n) };
+          }),
+        );
+      const before = await seen();
+      await db.group.update({ where: { id: group.id }, data: { simplifyDebts: true } });
+      const after = await seen();
+
+      expect(after.map(({ total }) => total)).toEqual(before.map(({ total }) => total));
+      expect(after[2]!.open).toEqual([{ friendId: owner.id, amount: -1000n }]);
+      expect(after[3]!.open).toEqual([{ friendId: owner.id, amount: 1000n }]);
+      const details = await caller.group.getGroupDetails({ groupId: group.id });
+      expect(
+        details!.groupBalances
+          .filter(({ userId, amount }) => guest.id === userId && 0n !== amount)
+          .map(({ friendId }) => friendId),
+      ).toEqual([owner.id]);
+    });
+
+    it('should leave a member who left settled up without debts', async () => {
+      const { owner, member, group } = await testScenario();
+      const third = await testUser();
+      const caller = callerFor(owner.id);
+      await caller.group.addMembers({ groupId: group.id, userIds: [third.id] });
+      await db.group.update({ where: { id: group.id }, data: { simplifyDebts: true } });
+      await caller.expense.addOrEditExpense(
+        expenseInput(owner.id, member.id, { groupId: group.id }),
+      );
+      await caller.expense.addOrEditExpense(
+        expenseInput(member.id, third.id, { groupId: group.id }),
+      );
+      await callerFor(member.id).group.leaveGroup({ groupId: group.id });
+      const { balances } = await callerFor(member.id).expense.getBalances();
+      expect(balances.flatMap(({ currencies }) => currencies)).toEqual([]);
     });
   });
 

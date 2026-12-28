@@ -16,8 +16,11 @@ export const getUserBalances = async (db: Prisma.TransactionClient, userId: numb
   );
   const simplifiedGroups = await Promise.all(
     [...groups].map(async ([groupId, group]) => {
-      const balances = await db.balanceView.findMany({ where: { groupId } });
-      return simplifyDebts(balances)
+      const [balances, members] = await Promise.all([
+        db.balanceView.findMany({ where: { groupId } }),
+        db.groupUser.findMany({ where: { groupId }, select: { userId: true } }),
+      ]);
+      return simplifyDebts(balances, new Set(members.map((member) => member.userId)))
         .filter((balance) => balance.userId === userId)
         .map((balance) => Object.assign(balance, { group }));
     }),

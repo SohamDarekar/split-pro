@@ -114,7 +114,12 @@ export const getOutstandingUserIds = async (
   if (isPerExpenseMode()) {
     return getUnsettledUserIds(db, groupId);
   }
-  const groupBalances = await db.balanceView.findMany({ where: { groupId } });
-  const balances = simplify ? simplifyDebts(groupBalances) : groupBalances;
+  const [groupBalances, members] = await Promise.all([
+    db.balanceView.findMany({ where: { groupId } }),
+    db.groupUser.findMany({ where: { groupId }, select: { userId: true } }),
+  ]);
+  const balances = simplify
+    ? simplifyDebts(groupBalances, new Set(members.map(({ userId }) => userId)))
+    : groupBalances;
   return balances.filter(({ amount }) => 0n !== amount).map(({ userId }) => userId);
 };

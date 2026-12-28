@@ -212,7 +212,10 @@ export const adminRouter = createTRPCRouter({
       throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' });
     }
 
-    const balances = group.simplifyDebts ? simplifyDebts(group.groupBalances) : group.groupBalances;
+    const memberIds = new Set(group.groupUsers.map(({ userId }) => userId));
+    const balances = group.simplifyDebts
+      ? simplifyDebts(group.groupBalances, memberIds)
+      : group.groupBalances;
     const outstandingUserIds = isPerExpenseMode()
       ? await getUnsettledUserIds(db, group.id)
       : balances.filter((b) => 0n !== b.amount).map((b) => b.userId);
