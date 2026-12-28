@@ -6,6 +6,9 @@ FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS base
 ARG APP_VERSION
 ARG GIT_SHA
 
+# Only set by the Compose end-to-end test, never for a published image
+ARG NEXT_PUBLIC_E2E_ALL_CURRENCIES
+
 ENV SKIP_ENV_VALIDATION="true"
 ENV DOCKER_OUTPUT=1
 ENV NEXT_TELEMETRY_DISABLED=1

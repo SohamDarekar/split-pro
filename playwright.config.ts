@@ -16,6 +16,10 @@ if ('http:' !== url.protocol || !['localhost', '127.0.0.1', '[::1]'].includes(ur
   throw new Error('E2E_BASE_URL must point at a local HTTP test server');
 }
 
+// The mode belongs to the whole server, so each one is a run of its own
+const settlementMode = process.env.SETTLEMENT_MODE ?? 'accumulated';
+const perExpenseSpecs = '**/per-expense.spec.ts';
+
 const testEnvironment = {
   DATABASE_URL: getTestDatabaseUrl('e2e'),
   NODE_ENV: 'test',
@@ -27,11 +31,16 @@ const testEnvironment = {
   ENABLE_SENDING_INVITES: '0',
   DISABLE_EMAIL_SIGNUP: '0',
   INVITE_ONLY: '0',
+  NEXT_PUBLIC_E2E_ALL_CURRENCIES: '1',
+  SETTLEMENT_MODE: settlementMode,
 };
 Object.assign(process.env, testEnvironment);
 
 export default defineConfig({
   testDir: './tests/e2e',
+  ...('per_expense' === settlementMode
+    ? { testMatch: perExpenseSpecs }
+    : { testIgnore: perExpenseSpecs }),
   outputDir: 'test-results/e2e',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),

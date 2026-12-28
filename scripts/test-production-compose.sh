@@ -138,6 +138,7 @@ docker build --progress=plain --file "$root/docker/postgres/Dockerfile" \
 
 if (( built_image )); then
   docker build --progress=plain --build-arg APP_VERSION=compose-test \
+    --build-arg "NEXT_PUBLIC_E2E_ALL_CURRENCIES=$e2e" \
     --build-arg "GIT_SHA=$(git -C "$root" rev-parse HEAD)" --tag "$image" "$root" \
     2>&1 | tee "$artifacts/build.log"
 else

@@ -35,9 +35,9 @@ const emptyStateImage = (page: Page) => page.getByRole('img', { name: 'No expens
     await expect(rows.first()).toContainText('Pizza night');
 
     await searchBox.fill('no such expense');
-    // No matches reuses each list's regular empty state.
+    // The activity list says so in words; the others reuse their regular empty state.
     await expect(
-      'activity' === list ? page.getByText('No activities yet') : emptyStateImage(page),
+      'activity' === list ? page.getByText('No matching activity') : emptyStateImage(page),
     ).toBeVisible();
     await expect(rows).toHaveCount(0);
 
