@@ -16,7 +16,8 @@ const { sendDuePaymentReminders } = jest.requireActual<{
 }>('~/server/api/services/notificationService');
 
 const CREATED = new Date('2026-03-01T00:00:00Z');
-const onDay = (day: number) => new Date(CREATED.getTime() + day * 86_400_000);
+const onDay = (day: number, hour = 9) =>
+  new Date(CREATED.getTime() + day * 86_400_000 + hour * 3_600_000);
 
 const pushes = () =>
   jest.mocked(pushNotification).mock.calls.map(([subscription, { title, message }]) => ({
@@ -124,6 +125,73 @@ describe('payment reminders', () => {
       await db.user.update({ where: { id: owner.id }, data: { deletedAt: new Date() } });
       await sendDuePaymentReminders(onDay(3));
       expect(pushes()).toHaveLength(1);
+    });
+  });
+
+  describe('Time of day', () => {
+    // Added at 11.30 pm in Melbourne on 2 April; the clocks go back on 5 April 2026
+    const lateNight = new Date('2026-04-02T12:30:00Z');
+
+    it('should wait for 9 am in the instance time zone, also when the clocks change', async () => {
+      jest.replaceProperty(env, 'RECURRENCE_TIME_ZONE', 'Australia/Melbourne');
+      const { add, input } = await reminderScenario();
+      const expenseId = await add(input);
+      await db.expense.update({ where: { id: expenseId }, data: { createdAt: lateNight } });
+      const hours: string[] = [];
+      // Each check depends on what earlier checks recorded
+      for (let hour = 0; hour < 24 * 6; hour++) {
+        const now = new Date(lateNight.getTime() + hour * 3_600_000);
+        const before = pushes().length;
+        // oxlint-disable-next-line no-await-in-loop
+        await sendDuePaymentReminders(now);
+        if (before < pushes().length) {
+          hours.push(now.toISOString().slice(0, 16));
+        }
+      }
+      // Days 1, 3 and 5: 9.30 am on 3, 5 and 7 April
+      expect(hours).toEqual(['2026-04-02T22:30', '2026-04-04T23:30', '2026-04-06T23:30']);
+    });
+  });
+
+  describe('First start after an upgrade', () => {
+    it('should send one reminder for an old expense, however many were missed', async () => {
+      const { add, input, member, outsider } = await reminderScenario();
+      await add(input);
+      await sendDuePaymentReminders(onDay(400));
+      expect(pushes()).toHaveLength(2);
+      expect(new Set(pushes().map(({ userId }) => userId))).toEqual(
+        new Set([member.id, outsider.id]),
+      );
+      // Hourly checks and restarts for the rest of the day
+      for (let hour = 10; hour < 24; hour++) {
+        // oxlint-disable-next-line no-await-in-loop
+        await sendDuePaymentReminders(onDay(400, hour));
+      }
+      expect(pushes()).toHaveLength(2);
+      await sendDuePaymentReminders(onDay(401));
+      expect(pushes()).toHaveLength(4);
+    });
+
+    it('should not repeat what the old version sent today under another day number', async () => {
+      const { add, input, member, outsider } = await reminderScenario();
+      const expenseId = await add(input);
+      // Added late in the day, so the old version was still counting day 44 this morning
+      await db.expense.update({ where: { id: expenseId }, data: { createdAt: onDay(0, 23) } });
+      await db.paymentReminder.create({
+        data: { expenseId, userId: member.id, dayOffset: 44, sentAt: onDay(45, 0) },
+      });
+      await sendDuePaymentReminders(onDay(45));
+      expect(pushes().map(({ userId }) => userId)).toEqual([outsider.id]);
+      await sendDuePaymentReminders(onDay(46));
+      expect(pushes().filter(({ userId }) => userId === member.id)).toHaveLength(1);
+    });
+
+    it('should not send twice when two instances check at once', async () => {
+      const { add, input } = await reminderScenario();
+      await add(input);
+      await Promise.all([sendDuePaymentReminders(onDay(60)), sendDuePaymentReminders(onDay(60))]);
+      expect(pushes()).toHaveLength(2);
+      expect(emails()).toHaveLength(2);
     });
   });
 

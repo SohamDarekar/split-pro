@@ -22,7 +22,7 @@ import {
   PERSONAL_DUE_TODAY_COPY,
   creatorOverdueDayOffset,
   daysUntil,
-  isBillReminderHour,
+  isReminderHour,
   memberNoticeDayOffset,
 } from '~/lib/billReminder';
 
@@ -459,8 +459,6 @@ const getReminderContent = (
   };
 };
 
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
-
 /**
  * Unpaid shares whose reminder is due today and has not gone out yet. Only people who owe the payer
  * are included: on a refund the share is positive, as the money belongs to the participant.
@@ -496,9 +494,8 @@ const getDuePaymentReminders = async (now: Date) => {
   const dueToday = unpaidShares
     .filter(({ userId, expense }) => userId !== expense.paidBy)
     .flatMap((share) => {
-      const daysElapsed = Math.floor(
-        (now.getTime() - share.expense.createdAt.getTime()) / MS_PER_DAY,
-      );
+      // Calendar days, so a reminder is due from the morning whatever time the expense was added
+      const daysElapsed = -daysUntil(share.expense.createdAt, now, env.RECURRENCE_TIME_ZONE);
       const dayOffset = getReminderDayOffset(daysElapsed);
       return null === dayOffset ? [] : [{ ...share, daysElapsed, dayOffset }];
     });
@@ -508,10 +505,20 @@ const getDuePaymentReminders = async (now: Date) => {
 
   const sent = await db.paymentReminder.findMany({
     where: { expenseId: { in: [...new Set(dueToday.map(({ expenseId }) => expenseId))] } },
-    select: { expenseId: true, userId: true, dayOffset: true },
+    select: { expenseId: true, userId: true, dayOffset: true, sentAt: true },
   });
   const sentKeys = new Set(sent.map((r) => `${r.expenseId}:${r.userId}:${r.dayOffset}`));
-  const unsent = dueToday.filter((r) => !sentKeys.has(`${r.expenseId}:${r.userId}:${r.dayOffset}`));
+  // Versions that counted 24-hour periods may have sent today's reminder under the day before
+  const sentToday = new Set(
+    sent
+      .filter(({ sentAt }) => 0 === daysUntil(sentAt, now, env.RECURRENCE_TIME_ZONE))
+      .map((r) => `${r.expenseId}:${r.userId}`),
+  );
+  const unsent = dueToday.filter(
+    (r) =>
+      !sentKeys.has(`${r.expenseId}:${r.userId}:${r.dayOffset}`) &&
+      !sentToday.has(`${r.expenseId}:${r.userId}`),
+  );
   if (isPerExpenseMode()) {
     return unsent;
   }
@@ -530,11 +537,27 @@ const getDuePaymentReminders = async (now: Date) => {
   );
 };
 
+/**
+ * Sends only today's reminders: any missed while the app was down are never caught up. Starts at the
+ * same hour as bill reminders.
+ */
 export async function sendDuePaymentReminders(now = new Date()) {
+  if (!isReminderHour(now, env.RECURRENCE_TIME_ZONE)) {
+    return;
+  }
   const reminders = await getDuePaymentReminders(now);
 
   await Promise.all(
     reminders.map(async ({ expense, user, amount, daysElapsed, dayOffset }) => {
+      // Recorded before sending, so a restart or a second app instance cannot send it again
+      const { count } = await db.paymentReminder.createMany({
+        data: [{ expenseId: expense.id, userId: user.id, dayOffset, sentAt: now }],
+        skipDuplicates: true,
+      });
+      if (0 === count) {
+        return;
+      }
+
       const { toUIString } = getCurrencyHelpers({
         currency: isCurrencyCode(expense.currency) ? expense.currency : DEFAULT_CURRENCY,
       });
@@ -558,10 +581,6 @@ export async function sendDuePaymentReminders(now = new Date()) {
           daysOutstanding: daysElapsed,
         });
       }
-
-      await db.paymentReminder.create({
-        data: { expenseId: expense.id, userId: user.id, dayOffset },
-      });
     }),
   );
 }
@@ -633,7 +652,7 @@ export async function sendBillReminderTestNotification(
 
 export async function sendDueBillReminders(now = new Date()) {
   await refreshOverdueStatuses(now);
-  if (!isBillReminderHour(now, env.RECURRENCE_TIME_ZONE)) {
+  if (!isReminderHour(now, env.RECURRENCE_TIME_ZONE)) {
     return;
   }
 

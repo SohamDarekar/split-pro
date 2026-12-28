@@ -1,6 +1,6 @@
 import { RecurrenceInterval } from '@prisma/client';
 
-import { computeNextDueDate, daysUntil, isBillReminderHour } from '~/lib/billReminder';
+import { computeNextDueDate, daysUntil, isReminderHour } from '~/lib/billReminder';
 import { getNextRecurrenceDate } from '~/server/api/services/recurrenceScheduleService';
 
 jest.mock('~/server/db', () => ({ db: {} }));
@@ -50,10 +50,10 @@ describe('Melbourne daylight saving changes', () => {
   });
 
   it('should hold reminders until 9 am on both change days', () => {
-    expect(isBillReminderHour(new Date('2026-04-04T22:59:59Z'), ZONE)).toBe(false);
-    expect(isBillReminderHour(new Date('2026-04-04T23:00:00Z'), ZONE)).toBe(true);
-    expect(isBillReminderHour(new Date('2026-10-03T21:59:59Z'), ZONE)).toBe(false);
-    expect(isBillReminderHour(new Date('2026-10-03T22:00:00Z'), ZONE)).toBe(true);
+    expect(isReminderHour(new Date('2026-04-04T22:59:59Z'), ZONE)).toBe(false);
+    expect(isReminderHour(new Date('2026-04-04T23:00:00Z'), ZONE)).toBe(true);
+    expect(isReminderHour(new Date('2026-10-03T21:59:59Z'), ZONE)).toBe(false);
+    expect(isReminderHour(new Date('2026-10-03T22:00:00Z'), ZONE)).toBe(true);
   });
 
   describe('Recurring expense preview', () => {

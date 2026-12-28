@@ -122,10 +122,10 @@ export const daysUntil = (dueDate: Date, now: Date, timeZone = systemTimeZone())
 };
 
 /** Reminders wait for this hour of the day, so nobody is woken when a new day starts. */
-const BILL_REMINDER_HOUR = 9;
+const REMINDER_HOUR = 9;
 
-export const isBillReminderHour = (now: Date, timeZone = systemTimeZone()): boolean =>
-  BILL_REMINDER_HOUR <= new TZDate(now, timeZone).getHours();
+export const isReminderHour = (now: Date, timeZone = systemTimeZone()): boolean =>
+  REMINDER_HOUR <= new TZDate(now, timeZone).getHours();
 
 // Bill reminder notification copy. Exact strings per spec — never reword or auto-generate alternates.
 export const CREATOR_PROMPT_COPY: Record<number, (title: string, group: string) => string> = {
