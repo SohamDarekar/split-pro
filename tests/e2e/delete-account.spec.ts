@@ -15,6 +15,22 @@ test('cancels deletion without changing the account', async ({ page, scenario, d
   });
 });
 
+test('shows who is owed instead of deleting while a balance is open', async ({
+  page,
+  scenario,
+  db,
+}) => {
+  await createDatabaseExpense(db, expenseInput(scenario.member.id, scenario.owner.id));
+  await page.goto('/en/account');
+  await page.getByRole('button', { name: 'Delete account', exact: true }).click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog.getByText('You owe E2E Member $10', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Permanently delete account' })).toHaveCount(0);
+  expect(await db.user.findUniqueOrThrow({ where: { id: scenario.owner.id } })).toMatchObject({
+    deletedAt: null,
+  });
+});
+
 test('deletes the account, revokes other sessions, and preserves history for another member', async ({
   page,
   browser,
@@ -25,6 +41,11 @@ test('deletes the account, revokes other sessions, and preserves history for ano
   const expense = await createDatabaseExpense(
     db,
     expenseInput(scenario.owner.id, scenario.member.id, { groupId: scenario.group.id }),
+  );
+  // Deleting needs even balances, so the member paid the same amount back
+  await createDatabaseExpense(
+    db,
+    expenseInput(scenario.member.id, scenario.owner.id, { groupId: scenario.group.id }),
   );
   const balances = await db.balanceView.findMany({ where: { groupId: scenario.group.id } });
   const otherToken = randomUUID();

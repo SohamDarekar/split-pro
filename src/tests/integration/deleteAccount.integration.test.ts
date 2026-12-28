@@ -1,8 +1,9 @@
+import { env } from '~/env';
 import { deleteAccount } from '~/server/api/services/deleteAccount';
 import { createDatabaseUser } from '~/tests/helpers/databaseFactories';
 
 import { db } from './database';
-import { accountingSnapshot, testGroup, testScenario, testUser } from './factories';
+import { accountingSnapshot, expenseInput, testGroup, testScenario, testUser } from './factories';
 import { callerFor } from './trpc';
 
 describe('account deletion', () => {
@@ -80,7 +81,8 @@ describe('account deletion', () => {
       data: { expenseId: expense!.id, createdById: owner.id, note: 'Shared note' },
     });
     const before = await accountingSnapshot();
-    await callerFor(owner.id).user.deleteAccount();
+    // The API refuses while anything is owed, but the deletion itself must still not touch money
+    await deleteAccount(db, owner.id);
 
     expect(await db.user.findUniqueOrThrow({ where: { id: owner.id } })).toMatchObject({
       deletedAt: expect.any(Date),
@@ -198,7 +200,7 @@ describe('account deletion', () => {
       select: { id: true, amount: true },
       orderBy: { id: 'asc' },
     });
-    await callerFor(owner.id).user.deleteAccount();
+    await deleteAccount(db, owner.id);
     expect(await db.job.count()).toBe(1);
     expect(await db.expenseRecurrence.count()).toBe(1);
     expect(
@@ -207,6 +209,70 @@ describe('account deletion', () => {
     expect(
       await db.expense.findFirstOrThrow({ where: { recurrenceId: { not: null } } }),
     ).toMatchObject({ addedBy: member.id });
+  });
+
+  describe.each(['accumulated', 'per_expense'] as const)('With open debts in %s mode', (mode) => {
+    beforeEach(() => {
+      jest.replaceProperty(env, 'SETTLEMENT_MODE', mode);
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('refuses the debtor and the creditor, and says who with', async () => {
+      const { owner, member, input } = await testScenario();
+      await callerFor(owner.id).expense.addOrEditExpense(input);
+      const expected = [
+        expect.objectContaining({
+          debtor: expect.objectContaining({ id: member.id, name: member.name }),
+          creditor: expect.objectContaining({ id: owner.id, name: owner.name }),
+          currency: 'USD',
+          amount: 1000n,
+        }),
+      ];
+      await Promise.all(
+        [owner, member].map(async ({ id }) => {
+          const caller = callerFor(id);
+          expect(await caller.user.getOutstandingDebts()).toEqual(expected);
+          await expect(caller.user.deleteAccount()).rejects.toMatchObject({
+            code: 'PRECONDITION_FAILED',
+          });
+        }),
+      );
+      expect(await db.user.count({ where: { deletedAt: { not: null } } })).toBe(0);
+    });
+
+    it('allows it once everything is settled', async () => {
+      const { owner, member, group, input } = await testScenario();
+      const [expense] = await callerFor(owner.id).expense.addOrEditExpense(input);
+      const caller = callerFor(member.id);
+      await ('per_expense' === mode
+        ? caller.expense.settleExpenseForUser({ expenseId: expense!.id, userId: member.id })
+        : caller.expense.addOrEditExpense({
+            ...expenseInput(member.id, owner.id, { groupId: group.id, amount: 1000n }),
+            splitType: 'SETTLEMENT',
+            participants: [
+              { userId: member.id, amount: 1000n },
+              { userId: owner.id, amount: -1000n },
+            ],
+          }));
+      expect(await caller.user.getOutstandingDebts()).toEqual([]);
+      await caller.user.deleteAccount();
+      expect(await db.user.count({ where: { deletedAt: { not: null } } })).toBe(1);
+    });
+  });
+
+  it('only treats opposite debts as settled when balances are netted', async () => {
+    const { owner, member, group, input } = await testScenario();
+    await callerFor(owner.id).expense.addOrEditExpense(input);
+    await callerFor(member.id).expense.addOrEditExpense(
+      expenseInput(member.id, owner.id, { groupId: group.id }),
+    );
+    expect(await callerFor(owner.id).user.getOutstandingDebts()).toEqual([]);
+    jest.replaceProperty(env, 'SETTLEMENT_MODE', 'per_expense');
+    try {
+      expect(await callerFor(owner.id).user.getOutstandingDebts()).toHaveLength(2);
+    } finally {
+      jest.restoreAllMocks();
+    }
   });
 
   it('allows multiple deleted accounts without conflicting email placeholders', async () => {

@@ -47,10 +47,15 @@
     "default_balance_currency": "Default balance currency",
     "deletion": {
       "action": "Delete account",
+      "blocked": "You can delete your account once nothing is owed either way. Settle these first:",
+      "check_failed": "Could not check your outstanding balances. Close this and try again.",
+      "checking": "Checking outstanding balances…",
       "confirm": "Permanently delete account",
-      "description": "This cannot be undone. Your identity and sign-in details will be removed, and you will be signed out on all devices. Shared expenses, notes, receipts, group memberships, and outstanding balances will remain under “Deleted user”. Personal information written in shared content will remain. Group ownership will pass to another available member where possible. Recurring expenses you created will stop. You can download your SplitPro data from the account page before continuing.",
+      "description": "You have no outstanding balances. This cannot be undone. Your identity and sign-in details will be removed, and you will be signed out on all devices. Shared expenses, notes, receipts and group memberships will remain under “Deleted user”. Personal information written in shared content will remain. Group ownership will pass to another available member where possible. Recurring expenses you created will stop. You can download your SplitPro data from the account page before continuing.",
       "error": "Could not delete your account. Please try again.",
-      "title": "Delete your account?"
+      "owes_you": "{name} owes you {amount}",
+      "title": "Delete your account?",
+      "you_owe": "You owe {name} {amount}"
     },
     "download_app": "Download app",
     "download_app_details": {

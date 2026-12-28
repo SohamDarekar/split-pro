@@ -35,7 +35,7 @@ const AccountPage: NextPageWithUser<{
   bankConnectionEnabled: boolean;
   bankConnection: string;
   maxUploadFileSizeMB: number;
-}> = ({ feedBackPossible, bankConnectionEnabled, bankConnection, maxUploadFileSizeMB }) => {
+}> = ({ user, feedBackPossible, bankConnectionEnabled, bankConnection, maxUploadFileSizeMB }) => {
   const { t } = useTranslation();
   const router = useRouter();
   const { data: session } = useSession();
@@ -178,7 +178,7 @@ const AccountPage: NextPageWithUser<{
           </Button>
         </div>
         <div className="mt-6 flex justify-center">
-          <DeleteAccount />
+          <DeleteAccount userId={user.id} />
         </div>
       </MainLayout>
     </>

@@ -152,6 +152,7 @@ Files: `pages/activity.tsx`. Tests: `tests/e2e/search.spec.ts`.
 
 - [ ] Group members, and nobody else, can add people outside the group to a group expense
 - [ ] A guest sees only expenses they have a share in: not the group, its members or other expenses
+- [ ] Simplified debts never pair a guest with someone they shared no expense with
 - [ ] Guests are listed on the group page; a guest can open the expense but gets no link to the group
 - [ ] Members of your groups appear in your friends list
 
@@ -176,6 +177,7 @@ Files: `styles/globals.css`, `components/Layout/MainLayout.tsx`, `components/ui/
 - [ ] Category picker shows its label and a category is required
 - [ ] Settlements show the time as well as the date
 - [ ] Signing in lasts 365 days (`server/auth.ts`)
+- [ ] Deleting your own account is blocked, with a list of who with, while anything is owed either way
 - [ ] Account page has no language picker, GitHub star, sponsor, review or Splitwise import rows
 - [ ] No Sponsor button on the add-expense page
 - [ ] Push failures are logged with details and missing VAPID keys are reported
@@ -186,6 +188,4 @@ Files: `styles/globals.css`, `components/Layout/MainLayout.tsx`, `components/ui/
 ## Known limits
 
 1. A refund share in `per_expense` can only be settled with Force settle in the admin panel. Until
-   then it stops its group from being archived.
-2. People can still delete their own account while they owe money, as in upstream. Only deletion from
-   the admin panel is blocked.
+   then it stops its group from being archived, and either person's account from being deleted.

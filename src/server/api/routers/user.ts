@@ -13,6 +13,8 @@ import { claimInviteCooldown } from '~/lib/inviteCooldown';
 import { InviteErrorCode } from '~/lib/error/invite';
 import { getUserBalances } from '~/server/api/services/balanceQuery';
 import {
+  assertNoOutstandingDebts,
+  getNamedOutstandingDebts,
   hasUnsettledSharesBetween,
   isPerExpenseMode,
 } from '~/server/api/services/outstandingService';
@@ -70,8 +72,13 @@ const throwInviteError = (
  */
 export const userMethods = {
   deleteAccount: protectedProcedure.mutation(async ({ ctx }) => {
+    await assertNoOutstandingDebts(ctx.db, ctx.session.user.id);
     await deleteAccount(ctx.db, ctx.session.user.id);
   }),
+
+  getOutstandingDebts: protectedProcedure.query(({ ctx }) =>
+    getNamedOutstandingDebts(ctx.db, ctx.session.user.id),
+  ),
 
   me: protectedProcedure.query(({ ctx }) => ctx.session.user),
 

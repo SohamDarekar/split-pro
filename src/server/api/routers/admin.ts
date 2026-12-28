@@ -8,13 +8,13 @@ import { getBaseUrl } from '~/utils/api';
 import { simplifyDebts } from '~/lib/simplify';
 import { deleteAccount } from '~/server/api/services/deleteAccount';
 import {
+  assertNoOutstandingDebts,
+  getNamedOutstandingDebts,
   getUnsettledUserIds,
-  getUserOutstandingDebts,
   isPerExpenseMode,
   unsettledShareWhere,
 } from '~/server/api/services/outstandingService';
 import { deleteExpense } from '~/server/api/services/splitService';
-import { getUserMap } from './user';
 
 const assertActiveUser = async (userId: number) => {
   const user = await db.user.findUnique({
@@ -112,23 +112,7 @@ export const adminRouter = createTRPCRouter({
   /** Who still owes this user money, and whom they owe, before deleting the account. */
   getUserOutstandingDebts: adminProcedure
     .input(z.object({ userId: z.number() }))
-    .query(async ({ input }) => {
-      const debts = await getUserOutstandingDebts(db, input.userId);
-      const users = await getUserMap([
-        ...new Set(debts.flatMap(({ debtorId, creditorId }) => [debtorId, creditorId])),
-      ]);
-      const toPerson = (id: number) => ({
-        id,
-        name: users[id]?.name ?? null,
-        email: users[id]?.email ?? null,
-      });
-      return debts.map(({ debtorId, creditorId, currency, amount }) => ({
-        debtor: toPerson(debtorId),
-        creditor: toPerson(creditorId),
-        currency,
-        amount,
-      }));
-    }),
+    .query(({ input }) => getNamedOutstandingDebts(db, input.userId)),
 
   deleteUser: adminProcedure
     .input(z.object({ userId: z.number() }))
@@ -138,13 +122,7 @@ export const adminRouter = createTRPCRouter({
       }
       await assertActiveUser(input.userId);
 
-      if (0 < (await getUserOutstandingDebts(db, input.userId)).length) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            'This user still has outstanding balances. Settle them before deleting the user.',
-        });
-      }
+      await assertNoOutstandingDebts(db, input.userId);
 
       // Keeps the user's expenses: deleting the row would cascade and change other people's balances
       await deleteAccount(db, input.userId);

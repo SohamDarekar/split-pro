@@ -1,5 +1,6 @@
 import { simplifyDebts } from '~/lib/simplify';
 import { type Prisma, type PrismaClient } from '@prisma/client';
+import { TRPCError } from '@trpc/server';
 
 import { env } from '~/env';
 import { NON_SPENDING_SPLIT_TYPES } from '~/lib/splitTypes';
@@ -74,14 +75,44 @@ export const getUserOutstandingDebts = async (
   }
 
   const balances = await getUserBalances(db, userId);
-  return balances
-    .filter(({ amount }) => 0n !== amount)
-    .map(({ friendId, currency, amount }) => ({
-      debtorId: 0n > amount ? userId : friendId,
-      creditorId: 0n > amount ? friendId : userId,
-      currency,
-      amount: BigMath.abs(amount),
-    }));
+  // Two people can have a balance in several groups
+  return sumDebts(
+    balances
+      .filter(({ amount }) => 0n !== amount)
+      .map(({ friendId, currency, amount }) => ({
+        debtorId: 0n > amount ? userId : friendId,
+        creditorId: 0n > amount ? friendId : userId,
+        currency,
+        amount: BigMath.abs(amount),
+      })),
+  );
+};
+
+/** The same debts with the people's names, to show why an account can't be deleted yet. */
+export const getNamedOutstandingDebts = async (db: Database, userId: number) => {
+  const debts = await getUserOutstandingDebts(db, userId);
+  const users = await db.user.findMany({
+    where: { id: { in: debts.flatMap(({ debtorId, creditorId }) => [debtorId, creditorId]) } },
+    select: { id: true, name: true, email: true },
+  });
+  const people = new Map(users.map((user) => [user.id, user]));
+  const toPerson = (id: number) => people.get(id) ?? { id, name: null, email: null };
+  return debts.map(({ debtorId, creditorId, currency, amount }) => ({
+    debtor: toPerson(debtorId),
+    creditor: toPerson(creditorId),
+    currency,
+    amount,
+  }));
+};
+
+/** An account can only be deleted, by its owner or an admin, once it owes and is owed nothing. */
+export const assertNoOutstandingDebts = async (db: Database, userId: number) => {
+  if (0 < (await getUserOutstandingDebts(db, userId)).length) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: 'This account still has outstanding balances. Settle them before deleting it.',
+    });
+  }
 };
 
 /** Whether two people still have unsettled shares with each other, in per_expense mode. */
