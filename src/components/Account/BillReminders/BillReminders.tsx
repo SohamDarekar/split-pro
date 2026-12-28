@@ -108,7 +108,7 @@ const BillReminderListView: React.FC<{
   return (
     <div className="flex flex-col gap-3">
       <Button className={cn('w-40 self-center', TOUCH_TARGET)} onClick={onCreate}>
-        <PlusIcon className="size-4" /> New Reminder
+        <PlusIcon className="mr-1 size-4" /> New Reminder
       </Button>
 
       {listQuery.isPending && <div className="text-muted-foreground text-sm">Loading…</div>}

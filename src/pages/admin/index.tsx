@@ -20,7 +20,7 @@ const SECTIONS = [
   {
     href: '/admin/settings',
     label: 'Settings',
-    description: 'Registrations, invites, force settle',
+    description: 'Registrations and pending invites',
   },
 ] as const;
 
