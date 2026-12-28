@@ -32,10 +32,10 @@ time zone for this check.
 
 ## Execution time and calendar
 
-| Setting                | Default | Purpose                                                                                |
-| ---------------------- | ------- | -------------------------------------------------------------------------------------- |
-| `RECURRENCE_TIME`      | `00:00` | App setting: execution time in 24-hour `HH:mm` format, from `00:00` through `23:59`.   |
-| `RECURRENCE_TIME_ZONE` | `UTC`   | Compose setting: configures PostgreSQL's `cron.timezone`, for example `Europe/Warsaw`. |
+| Setting                | Default | Purpose                                                                                                |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `RECURRENCE_TIME`      | `00:00` | App setting: execution time in 24-hour `HH:mm` format, from `00:00` through `23:59`.                   |
+| `RECURRENCE_TIME_ZONE` | `UTC`   | Sets PostgreSQL's `cron.timezone` through Compose, and the calendar day for bill reminders in the app. |
 
 `cron.timezone` is the source of truth for weekdays, month boundaries and execution
 time. Browser and application-server OS time zones do not change saved calendar

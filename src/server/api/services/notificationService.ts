@@ -3,6 +3,7 @@ import { DEFAULT_CURRENCY, isCurrencyCode } from '~/lib/currency';
 import { SubscriptionEndpointSchema } from '~/types/notifications';
 import { type PushMessage } from '~/types';
 
+import { env } from '~/env';
 import { db } from '~/server/db';
 import { sendPaymentReminderEmail } from '~/server/mailer';
 import { pushNotification } from '~/server/notification';
@@ -21,6 +22,7 @@ import {
   PERSONAL_DUE_TODAY_COPY,
   creatorOverdueDayOffset,
   daysUntil,
+  isBillReminderHour,
   memberNoticeDayOffset,
 } from '~/lib/billReminder';
 
@@ -629,99 +631,105 @@ export async function sendBillReminderTestNotification(
   });
 }
 
-export async function checkBillReminderNotifications() {
-  try {
-    await refreshOverdueStatuses();
+export async function sendDueBillReminders(now = new Date()) {
+  await refreshOverdueStatuses(now);
+  if (!isBillReminderHour(now, env.RECURRENCE_TIME_ZONE)) {
+    return;
+  }
 
-    const reminders = await db.billReminder.findMany({
-      where: {
-        status: { in: [BillReminderStatus.UPCOMING, BillReminderStatus.PAST_DUE] },
-        creator: { deletedAt: null },
-      },
-      include: {
-        group: { select: { id: true, name: true } },
-        members: { where: { user: { deletedAt: null } } },
-        creator: { select: { id: true } },
-      },
-    });
+  const reminders = await db.billReminder.findMany({
+    where: {
+      status: { in: [BillReminderStatus.UPCOMING, BillReminderStatus.PAST_DUE] },
+      creator: { deletedAt: null },
+    },
+    include: {
+      group: { select: { id: true, name: true } },
+      members: { where: { user: { deletedAt: null } } },
+      creator: { select: { id: true } },
+    },
+  });
 
-    const now = new Date();
+  await Promise.all(
+    reminders.map(async (reminder) => {
+      const daysLeft = daysUntil(reminder.dueDate, now, env.RECURRENCE_TIME_ZONE);
 
-    await Promise.all(
-      reminders.map(async (reminder) => {
-        const daysLeft = daysUntil(reminder.dueDate, now);
-
-        if (reminder.groupId === null || !reminder.group) {
-          // Personal reminder: creator only, on the due date itself.
-          if (daysLeft === 0) {
-            await sendBillReminderNotificationOnce(reminder.id, reminder.createdBy, 0, {
-              title: 'Bill Reminder',
-              message: PERSONAL_DUE_TODAY_COPY(reminder.title),
-              data: { url: '/account' },
-            });
-          }
-          return;
-        }
-
-        const groupName = reminder.group.name;
-        const url = `/groups/${reminder.groupId}`;
-
-        if (CREATOR_THRESHOLDS.includes(daysLeft)) {
-          const copyFn = CREATOR_PROMPT_COPY[daysLeft]!;
-          await sendBillReminderNotificationOnce(reminder.id, reminder.createdBy, daysLeft, {
+      if (reminder.groupId === null || !reminder.group) {
+        // Personal reminder: creator only, on the due date itself.
+        if (daysLeft === 0) {
+          await sendBillReminderNotificationOnce(reminder.id, reminder.createdBy, 0, {
             title: 'Bill Reminder',
-            message: copyFn(reminder.title, groupName),
-            data: { url },
+            message: PERSONAL_DUE_TODAY_COPY(reminder.title),
+            data: { url: '/account' },
           });
         }
+        return;
+      }
 
-        if (MEMBER_THRESHOLDS.includes(daysLeft)) {
-          const copyFn = MEMBER_NOTICE_COPY[daysLeft]!;
-          const otherMembers = reminder.members.filter((m) => m.userId !== reminder.createdBy);
-          await Promise.all(
-            otherMembers.map((member) =>
-              sendBillReminderNotificationOnce(
-                reminder.id,
-                member.userId,
-                // Member and creator dedupe keys share the same [billReminderId, userId, dayOffset]
-                // Space; creator/member never overlap for a given userId since a creator's own
-                // Notifications use CREATOR_THRESHOLDS/CREATOR_OVERDUE_THRESHOLDS offsets
-                // Exclusively.
-                memberNoticeDayOffset(daysLeft),
-                {
-                  title: 'Bill Reminder',
-                  message: copyFn(reminder.title, groupName),
-                  data: { url },
-                },
-              ),
-            ),
-          );
-        }
+      const groupName = reminder.group.name;
+      const url = `/groups/${reminder.groupId}`;
 
-        // Overdue nudge: creator only, only while unresolved (status stays PAST_DUE
-        // Until amount entered or cycle skipped — see refreshOverdueStatuses).
-        if (reminder.status === BillReminderStatus.PAST_DUE) {
-          const daysOverdue = -daysLeft;
-          if (CREATOR_OVERDUE_THRESHOLDS.includes(daysOverdue)) {
-            const copyFn = CREATOR_OVERDUE_COPY[daysOverdue]!;
-            await sendBillReminderNotificationOnce(
+      if (CREATOR_THRESHOLDS.includes(daysLeft)) {
+        const copyFn = CREATOR_PROMPT_COPY[daysLeft]!;
+        await sendBillReminderNotificationOnce(reminder.id, reminder.createdBy, daysLeft, {
+          title: 'Bill Reminder',
+          message: copyFn(reminder.title, groupName),
+          data: { url },
+        });
+      }
+
+      if (MEMBER_THRESHOLDS.includes(daysLeft)) {
+        const copyFn = MEMBER_NOTICE_COPY[daysLeft]!;
+        const otherMembers = reminder.members.filter((m) => m.userId !== reminder.createdBy);
+        await Promise.all(
+          otherMembers.map((member) =>
+            sendBillReminderNotificationOnce(
               reminder.id,
-              reminder.createdBy,
-              creatorOverdueDayOffset(daysOverdue),
+              member.userId,
+              // Member and creator dedupe keys share the same [billReminderId, userId, dayOffset]
+              // Space; creator/member never overlap for a given userId since a creator's own
+              // Notifications use CREATOR_THRESHOLDS/CREATOR_OVERDUE_THRESHOLDS offsets
+              // Exclusively.
+              memberNoticeDayOffset(daysLeft),
               {
                 title: 'Bill Reminder',
                 message: copyFn(reminder.title, groupName),
                 data: { url },
               },
-            );
-          }
+            ),
+          ),
+        );
+      }
+
+      // Overdue nudge: creator only, only while unresolved (status stays PAST_DUE
+      // Until amount entered or cycle skipped — see refreshOverdueStatuses).
+      if (reminder.status === BillReminderStatus.PAST_DUE) {
+        const daysOverdue = -daysLeft;
+        if (CREATOR_OVERDUE_THRESHOLDS.includes(daysOverdue)) {
+          const copyFn = CREATOR_OVERDUE_COPY[daysOverdue]!;
+          await sendBillReminderNotificationOnce(
+            reminder.id,
+            reminder.createdBy,
+            creatorOverdueDayOffset(daysOverdue),
+            {
+              title: 'Bill Reminder',
+              message: copyFn(reminder.title, groupName),
+              data: { url },
+            },
+          );
         }
-      }),
-    );
+      }
+    }),
+  );
+}
+
+export async function checkBillReminderNotifications() {
+  try {
+    await sendDueBillReminders();
   } catch (e) {
     console.error('Error checking bill reminder notifications', e);
   } finally {
-    // Re-check daily
-    setTimeout(checkBillReminderNotifications, 1000 * 60 * 60 * 24);
+    // Hourly, as a 24-hour wait can skip a whole day when the clocks change.
+    // Each reminder is recorded when sent, so it still goes out only once.
+    setTimeout(checkBillReminderNotifications, 1000 * 60 * 60);
   }
 }

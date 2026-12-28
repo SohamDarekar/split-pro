@@ -8,6 +8,19 @@ const recurrenceTimeSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'RECURRENCE_TIME must use HH:mm (00:00–23:59)')
   .default('00:00');
 
+const isTimeZone = (value: string) => {
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: value }));
+  } catch {
+    return false;
+  }
+};
+
+const recurrenceTimeZoneSchema = z
+  .string()
+  .refine(isTimeZone, 'RECURRENCE_TIME_ZONE must be an IANA time zone, like Australia/Melbourne')
+  .default('UTC');
+
 const apiKeysMaxPerUserSchema = z.coerce.number().int().positive().default(10);
 
 export const env = createEnv({
@@ -44,6 +57,7 @@ export const env = createEnv({
       process.env.VERCEL ? z.string() : z.string().url(),
     ),
     RECURRENCE_TIME: recurrenceTimeSchema,
+    RECURRENCE_TIME_ZONE: recurrenceTimeZoneSchema,
     CLEAR_CACHE_CRON_RULE: z.string().optional(),
     CACHE_RETENTION_INTERVAL: z.string().optional(),
     ENABLE_SENDING_INVITES: z.boolean(),
@@ -122,6 +136,8 @@ export const env = createEnv({
     NEXTAUTH_URL_INTERNAL: process.env.NEXTAUTH_URL_INTERNAL ?? process.env.NEXTAUTH_URL,
     // Skipping validation also skips Zod defaults; resolve the same schema default here.
     RECURRENCE_TIME: process.env.RECURRENCE_TIME || recurrenceTimeSchema.parse(undefined),
+    RECURRENCE_TIME_ZONE:
+      process.env.RECURRENCE_TIME_ZONE || recurrenceTimeZoneSchema.parse(undefined),
     CLEAR_CACHE_CRON_RULE: process.env.CLEAR_CACHE_CRON_RULE ?? '0 2 * * 0',
     CACHE_RETENTION_INTERVAL: process.env.CACHE_RETENTION_INTERVAL ?? '2 days',
     ENABLE_SENDING_INVITES: parseEnvBoolean(process.env.ENABLE_SENDING_INVITES),

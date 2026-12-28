@@ -21,3 +21,25 @@ describe('recurrence execution time with skipped environment validation', () => 
     });
   });
 });
+
+describe('time zone with skipped environment validation', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    [undefined, 'UTC'],
+    ['', 'UTC'],
+    ['Australia/Melbourne', 'Australia/Melbourne'],
+  ])('resolves %p to %s', (value, expected) => {
+    const testEnvironment: NodeJS.ProcessEnv = { ...process.env, SKIP_ENV_VALIDATION: '1' };
+    delete testEnvironment.RECURRENCE_TIME_ZONE;
+    if (undefined !== value) {
+      testEnvironment.RECURRENCE_TIME_ZONE = value;
+    }
+    jest.replaceProperty(process, 'env', testEnvironment);
+
+    jest.isolateModules(() => {
+      const { env } = require('~/env') as { env: typeof AppEnv };
+      expect(env.RECURRENCE_TIME_ZONE).toBe(expected);
+    });
+  });
+});

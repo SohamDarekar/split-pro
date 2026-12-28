@@ -34,7 +34,7 @@ services:
       postgres
       -c shared_preload_libraries=pg_cron
       -c cron.database_name=${POSTGRES_DB:-splitpro}
-      -c cron.timezone=UTC
+      -c cron.timezone=${RECURRENCE_TIME_ZONE:-Australia/Melbourne}
     env_file: .env
     volumes:
       - database:/var/lib/postgresql/data
@@ -48,6 +48,10 @@ services:
     environment:
       - PORT=${PORT:-3000}
       - SETTLEMENT_MODE=${SETTLEMENT_MODE:-accumulated}
+      # Recurring expenses run at this time of day, in the time zone below.
+      - RECURRENCE_TIME=${RECURRENCE_TIME:-00:00}
+      # Must match cron.timezone above, so recurring expenses and bill reminders agree on the day.
+      - RECURRENCE_TIME_ZONE=${RECURRENCE_TIME_ZONE:-Australia/Melbourne}
       # Uncomment to listen on all interfaces (needed for reverse proxy / Coolify):
       # - HOSTNAME=0.0.0.0
     env_file: .env

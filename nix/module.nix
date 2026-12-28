@@ -256,16 +256,6 @@ in
       '';
     };
 
-    recurrence.timeZone = mkOption {
-      type = types.str;
-      default = "UTC";
-      example = "Europe/Warsaw";
-      description = ''
-        Time zone in which pg_cron runs the jobs that create recurring expenses
-        (`cron.timezone`). Only applied when {option}`${opt}.database.configurePgCron` is enabled.
-      '';
-    };
-
     environment = mkOption {
       type = types.attrsOf types.str;
       default = { };

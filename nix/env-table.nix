@@ -194,6 +194,13 @@ let
       type = types.strMatching "([01][0-9]|2[0-3]):[0-5][0-9]";
       description = "Time of day (`HH:mm`, in {option}`services.split-pro.recurrence.timeZone`) at which recurring expenses are created. SplitPro defaults to `00:00`.";
     };
+    RECURRENCE_TIME_ZONE = {
+      path = "recurrence.timeZone";
+      type = str;
+      default = "UTC";
+      example = "Europe/Warsaw";
+      description = "IANA time zone that decides which day a bill reminder is due. When {option}`services.split-pro.database.configurePgCron` is enabled, pg_cron also creates recurring expenses in it (`cron.timezone`).";
+    };
     EXCLUDE_FUTURE_EXPENSES = {
       path = "recurrence.excludeFutureExpenses";
       type = bool;

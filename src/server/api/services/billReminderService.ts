@@ -1,4 +1,5 @@
 import { BillReminderStatus, RecurrenceInterval, SplitType } from '@prisma/client';
+import { env } from '~/env';
 import { db } from '~/server/db';
 import { createExpense } from './splitService';
 import {
@@ -155,6 +156,7 @@ export async function skipBillReminderCycle(billReminderId: number, requestorId:
     reminder.dueDate,
     reminder.recurrenceInterval,
     reminder.customIntervalDays,
+    env.RECURRENCE_TIME_ZONE,
   );
 
   return db.$transaction(async (tx) => {
@@ -233,6 +235,7 @@ export async function submitBillReminderAmount(
       reminder.dueDate,
       reminder.recurrenceInterval,
       reminder.customIntervalDays,
+      env.RECURRENCE_TIME_ZONE,
     );
     // ExpenseId reflects the *current* cycle's resolved expense only. We advance
     // Straight into the next cycle here, so it's cleared back to null immediately
