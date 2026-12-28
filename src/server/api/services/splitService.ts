@@ -296,6 +296,23 @@ export async function editExpense(
 
   try {
     await db.$transaction(async (tx) => {
+      // Locked, so a share settled while this edit is saving is either seen here or waits for it.
+      const storedShares = await tx.$queryRaw<
+        { userId: number; amount: bigint; settledAt: Date | null }[]
+      >`SELECT "userId", amount, "settledAt" FROM "ExpenseParticipant" WHERE "expenseId" = ${expenseId}::uuid FOR UPDATE`;
+      // A paid share stays paid unless its amount, the payer or the currency changed.
+      const settlementStillApplies = paidBy === expense.paidBy && currency === expense.currency;
+      const participantsToSave = participants.map((participant) => ({
+        ...participant,
+        settledAt:
+          (settlementStillApplies &&
+            storedShares.find(
+              ({ userId, amount: storedAmount }) =>
+                userId === participant.userId && storedAmount === participant.amount,
+            )?.settledAt) ||
+          null,
+      }));
+
       await tx.expenseParticipant.deleteMany({
         where: {
           expenseId: expense.conversionToId
@@ -320,7 +337,7 @@ export async function editExpense(
           amount,
           splitType,
           currency,
-          expenseParticipants: { create: participants },
+          expenseParticipants: { create: participantsToSave },
           fileKey,
           transactionId,
           expenseDate,

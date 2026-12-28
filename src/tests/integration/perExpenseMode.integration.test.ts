@@ -103,6 +103,80 @@ describe('per_expense settlement mode', () => {
     });
   });
 
+  describe('Editing an expense with paid shares', () => {
+    const threeWay = async () => {
+      const { owner, member, outsider, group } = await testScenario();
+      const caller = callerFor(owner.id);
+      const input = {
+        ...expenseInput(owner.id, member.id, { groupId: group.id, amount: 3000n }),
+        participants: [
+          { userId: owner.id, amount: 2000n },
+          { userId: member.id, amount: -1000n },
+          { userId: outsider.id, amount: -1000n },
+        ],
+      };
+      const [expense] = await caller.expense.addOrEditExpense(input);
+      const expenseId = expense!.id;
+      await Promise.all(
+        [member, outsider].map(({ id }) =>
+          callerFor(id).expense.settleExpenseForUser({ expenseId, userId: id }),
+        ),
+      );
+      const paidAt = async (userId: number) =>
+        (await db.expenseParticipant.findFirst({ where: { expenseId, userId } }))?.settledAt;
+      return {
+        owner,
+        member,
+        outsider,
+        input: { ...input, expenseId },
+        edit: caller.expense.addOrEditExpense,
+        paidAt,
+        memberPaidAt: await paidAt(member.id),
+      };
+    };
+
+    it('should keep shares paid when only the details change', async () => {
+      const { input, edit, member, outsider, paidAt, memberPaidAt } = await threeWay();
+      await edit({ ...input, name: 'Renamed', expenseDate: new Date('2026-01-01T12:00:00Z') });
+      expect(memberPaidAt).toBeInstanceOf(Date);
+      expect(await paidAt(member.id)).toEqual(memberPaidAt);
+      expect(await paidAt(outsider.id)).toBeInstanceOf(Date);
+    });
+
+    it('should reopen only the shares whose amount changed', async () => {
+      const { input, edit, owner, member, outsider, paidAt, memberPaidAt } = await threeWay();
+      await edit({
+        ...input,
+        splitType: 'EXACT',
+        participants: [
+          { userId: owner.id, amount: 2500n },
+          { userId: member.id, amount: -1000n },
+          { userId: outsider.id, amount: -1500n },
+        ],
+      });
+      expect(await paidAt(member.id)).toEqual(memberPaidAt);
+      expect(await paidAt(outsider.id)).toBeNull();
+    });
+
+    it('should reopen every share when the currency or the payer changes', async () => {
+      const first = await threeWay();
+      await first.edit({ ...first.input, currency: 'EUR' });
+      expect(await first.paidAt(first.member.id)).toBeNull();
+
+      const { input, edit, owner, member, outsider, paidAt } = await threeWay();
+      await edit({
+        ...input,
+        paidBy: member.id,
+        participants: [
+          { userId: member.id, amount: 2000n },
+          { userId: owner.id, amount: -1000n },
+          { userId: outsider.id, amount: -1000n },
+        ],
+      });
+      expect(await paidAt(outsider.id)).toBeNull();
+    });
+  });
+
   describe('Leaving, archiving and deleting groups', () => {
     it('should wait for every expense to be settled', async () => {
       const { owner, member, group, ownerCaller, memberCaller, ownerPaidId, memberPaidId } =
