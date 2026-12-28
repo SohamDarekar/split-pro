@@ -1,8 +1,8 @@
 # Fork features
 
-Everything this fork adds or changes compared with upstream SplitPro at `b2863e6` (28 April 2026).
-Recorded from `main` at `40f68f1`, before merging newer upstream code. This is the checklist for
-the final check: every line must be tried in a real browser, in both settlement modes.
+Everything this fork adds or changes compared with upstream SplitPro at `0c3acca`, merged in
+December 2026. Use it as the checklist after each merge: try every line in a real browser, in both
+settlement modes.
 
 Paths are relative to `src/` unless they start with `prisma/`, `public/` or a repo-level file.
 
@@ -15,7 +15,10 @@ expense on its own and never nets one against another.
 - [ ] Group page, Balances tab in `per_expense`: the group's unsettled expenses
 - [ ] Debtor sees "Settle for me"; payer sees "Mark settled" for each debtor
 - [ ] Payer cannot settle their own row; strangers cannot settle anyone
+- [ ] Friend page in `per_expense`: the unsettled expenses shared with that friend
 - [ ] Balance totals, group balances and friend balances are empty in `per_expense`
+- [ ] No Settle up button in `per_expense`; the server also rejects lump-sum payments and conversions
+- [ ] Editing an expense keeps a share paid unless its amount, the payer or the currency changes
 - [ ] The simplify-debts switch and the "my balance" summary are hidden in `per_expense`
 - [ ] Leaving, archiving or deleting a group, and removing a member, use unsettled shares in `per_expense`
 - [ ] Settlements and currency conversions never appear as unsettled expenses
@@ -25,7 +28,8 @@ Files: `env.ts`, `server/api/routers/{expense,group,user,admin}.ts`,
 Procedures: `expense.getSettlementMode`, `getUnsettledExpenses`, `settleExpenseForUser`.
 Table: `ExpenseParticipant.settledAt`
 (`prisma/migrations/20260506120000_add_settled_at_to_expense_participant`).
-Tests: `tests/perExpense.test.ts`. It tests copies of the logic, not the real procedures.
+Tests: `tests/integration/perExpenseMode.integration.test.ts`, `tests/e2e/per-expense.spec.ts`
+(`pnpm test:e2e:per-expense`), and `tests/perExpense.test.ts`, which tests copies of the logic.
 
 ## 2. Settle and unsettle from the expense page
 
@@ -45,11 +49,14 @@ Background job, hourly. No screen.
 
 - [ ] Push to people with an unpaid share on days 1, 3, 5, 7, 10, 15, 20, 25 and 30, then daily
 - [ ] Email as well from day 10
+- [ ] Push and email quote the person's own share
 - [ ] Each reminder is sent once; the payer is never reminded
+- [ ] Skipped: anyone who no longer owes that payer, anyone owed a refund, deleted accounts
 
-Files: `instrumentation.ts`, `server/api/services/notificationService.ts` (`checkPaymentReminders`),
+Files: `instrumentation.ts`, `server/api/services/notificationService.ts` (`sendDuePaymentReminders`),
 `server/mailer.ts` (`sendPaymentReminderEmail`).
-Table: `PaymentReminder` (`prisma/migrations/20260617120000_add_payment_reminder`). Tests: none.
+Table: `PaymentReminder` (`prisma/migrations/20260617120000_add_payment_reminder`).
+Tests: `tests/integration/paymentReminders.integration.test.ts`.
 
 ## 4. Bill reminders
 
@@ -62,6 +69,7 @@ Account > Bill Reminders (`/account/bill-reminders`).
 - [ ] Skip a cycle, update the next due date, dismiss, delete
 - [ ] States: upcoming, past due, needs next date, completed
 - [ ] Notifications before, on and after the due date (3, 7 and 14 days overdue)
+- [ ] Days follow `RECURRENCE_TIME_ZONE`, also across daylight saving; notifications go out from 9 am
 - [ ] Account > Debug info can send a test bill notification
 
 Files: `pages/account/bill-reminders.tsx`, `components/Account/BillReminders/BillReminders.tsx`,
@@ -70,7 +78,8 @@ Files: `pages/account/bill-reminders.tsx`, `components/Account/BillReminders/Bil
 Tables: `BillReminder`, `BillReminderMember`, `BillReminderNotification`
 (`prisma/migrations/20260715000000_bill_reminders`, `20260722000000_bill_reminder_recurrence_interval`).
 Tests: `tests/billReminder.test.ts`, `billReminderService.test.ts`,
-`billReminderTestNotification.test.ts`, `billRemindersNoDrawerNesting.test.ts`.
+`billReminderTestNotification.test.ts`, `billRemindersNoDrawerNesting.test.ts`,
+`melbourneTimeZone.test.ts`, `integration/billReminderTimeZone.integration.test.ts`.
 
 ## 5. Admin panel
 
@@ -80,24 +89,16 @@ Account > Admin Panel, for users with `isAdmin`. Everyone else is redirected or 
 - [ ] `/admin/users`: search, delete, grant or remove admin, resend verification email
 - [ ] `/admin/groups` and `/admin/groups/[groupId]`: search, rename, members, owner, delete
 - [ ] `/admin/expenses`: search, view participants, delete
-- [ ] `/admin/settings`: turn registrations off, force a settlement, pending invites
+- [ ] `/admin/settings`: turn registrations off, pending invites
+- [ ] Force settle, only in `per_expense`: settles what the two owe each other, never a third person
+- [ ] Deleting a user keeps shared history, and is blocked with a list of debts while any are open
 
 Files: `pages/admin/**`, `components/Admin/AdminLayout.tsx`, `server/api/routers/admin.ts`,
 `server/api/trpc.ts` (`adminProcedure`), `server/auth.ts`.
 Data: `User.isAdmin` (`prisma/migrations/20260617200000_add_admin_field`),
-`AppMetadata` key `registrations_disabled`. Tests: none.
+`AppMetadata` key `registrations_disabled`. Tests: `tests/integration/admin.integration.test.ts`.
 
-## 6. Monthly statistics
-
-- [ ] Charts by category, personal and group totals, biggest expense
-
-**Not reachable today.** `919641e` ("fix: remove stats") took it off `/balances`. The component and
-the procedure still exist.
-
-Files: `components/Expense/MonthlyStats.tsx` (uses `recharts`). Procedure: `expense.getMonthlyStats`.
-Tests: none.
-
-## 7. Accent colours
+## 6. Accent colours
 
 Account > Accent color.
 
@@ -109,20 +110,20 @@ Files: `lib/accentColor.ts`, `components/Account/AccentColorPicker.tsx`, `styles
 Data: `User.accentColor` (`prisma/migrations/20260713120000_add_accent_color`).
 Tests: `tests/accentColor.test.ts`.
 
-## 8. Group invite QR code
+## 7. Group invite QR code
 
 Group page > Add members.
 
-- [ ] QR code opens the group's join link
+- [ ] QR code sits inside upstream's Add members drawer and opens the group's join link
 
 Files: `components/group/InviteQrCode.tsx`, `components/group/AddMembers.tsx` (`qrcode.react`).
 Tests: none.
 
-## 9. Comments
+## 8. Comments
 
 Bottom of every expense page.
 
-- [ ] Add a comment (up to 1000 characters) and delete your own
+- [ ] Add a comment (up to 5000 characters) and delete your own
 - [ ] New comments appear without reloading (checked every 15 seconds)
 - [ ] Comments are read-only on a deleted expense
 - [ ] People involved in the expense are notified
@@ -130,33 +131,35 @@ Bottom of every expense page.
 Files: `components/Expense/ExpenseComments.tsx`, `server/api/routers/expense.ts`
 (`addComment`, `deleteComment`), `server/api/services/notificationService.ts`.
 Data: existing `ExpenseNote` table plus an index
-(`prisma/migrations/20261027000000_expense_note_index`). Tests: none.
+(`prisma/migrations/20261027000000_expense_note_index`).
 
-## 10. Restore deleted expenses
+## 9. Restore deleted expenses
 
 - [ ] A deleted expense has a Restore button; both halves of a currency conversion come back
 
-Files: `components/Expense/ExpenseDetails.tsx` and the expense pages,
+Files: `components/Expense/RestoreExpense.tsx` and the expense pages,
 `server/api/services/splitService.ts` (`restoreExpense`). Procedure: `expense.restoreExpense`.
 Tests: none.
 
-## 11. Activity search
+## 10. Activity search
 
-- [ ] Search box on `/activity` matches expense name, payer name or email, and group name
+- [ ] Search box on `/activity`, now upstream's server-side search, with this fork's "No matching
+      activity" message
 
-Files: `components/Activity/ActivitySearch.tsx`, `lib/activitySearch.ts`, `pages/activity.tsx`.
-Tests: `tests/activitySearch.test.ts`.
+Files: `pages/activity.tsx`. Tests: `tests/e2e/search.spec.ts`.
 
-## 12. Guests in group expenses
+## 11. Guests in group expenses
 
-- [ ] People outside the group can be added to a group expense
+- [ ] Group members, and nobody else, can add people outside the group to a group expense
+- [ ] A guest sees only expenses they have a share in: not the group, its members or other expenses
 - [ ] Guests are listed on the group page; a guest can open the expense but gets no link to the group
 - [ ] Members of your groups appear in your friends list
 
 Files: `components/AddExpense/{SelectUserOrGroup,UserInput}.tsx`, `store/addStore.ts`,
-`server/api/routers/{group,user}.ts`. Tests: `tests/addStore.test.ts`.
+`server/api/routers/{expense,group,user}.ts`.
+Tests: `tests/addStore.test.ts`, `tests/integration/guests.integration.test.ts`.
 
-## 13. iPhone and layout fixes
+## 12. iPhone and layout fixes
 
 - [ ] Bottom navigation clears the home indicator and has a solid background
 - [ ] Focusing an input does not zoom the page
@@ -165,12 +168,14 @@ Files: `components/AddExpense/{SelectUserOrGroup,UserInput}.tsx`, `store/addStor
 Files: `styles/globals.css`, `components/Layout/MainLayout.tsx`, `components/ui/{input,drawer}.tsx`,
 `components/SimpleConfirmationDialog.tsx`, `pages/_app.tsx`.
 
-## 14. Smaller choices
+## 13. Smaller choices
 
-- [ ] AUD is the default currency
+- [ ] Only AUD and INR are offered, and AUD is the default (`lib/supportedCurrencies.ts`)
+- [ ] The public REST API and API keys are turned off (`server/api/restApi.ts`)
 - [ ] `/home` redirects to sign-in
 - [ ] Category picker shows its label and a category is required
 - [ ] Settlements show the time as well as the date
+- [ ] Signing in lasts 365 days (`server/auth.ts`)
 - [ ] Account page has no language picker, GitHub star, sponsor, review or Splitwise import rows
 - [ ] No Sponsor button on the add-expense page
 - [ ] Push failures are logged with details and missing VAPID keys are reported
@@ -178,17 +183,9 @@ Files: `styles/globals.css`, `components/Layout/MainLayout.tsx`, `components/ui/
 - [ ] Images are published to GHCR only (`.github/workflows/{docker-publish.yml,publish.yaml}`)
 - [ ] `docker-compose.example.yml`
 
-## Problems already present on `main`
+## Known limits
 
-Found while recording the above; not caused by the merge.
-
-1. `/account/bill-reminders` shows raw keys such as `navigation.balances` and logs a hydration error.
-2. Editing an expense, even just its name, clears every `settledAt` on it, because participants are
-   deleted and recreated without it.
-3. In `accumulated` mode settling up does not set `settledAt`, so payment reminders keep going.
-4. Payment reminders quote the whole expense amount, not the person's share.
-5. Deleting a user in the admin panel erases every expense they paid or added, changing other
-   people's balances.
-6. "Force settle balance" has no effect on balances in `accumulated` mode.
-7. Bill due dates use the server's time zone. On a UTC server, a date picked in Melbourne counts as
-   the day before.
+1. A refund share in `per_expense` can only be settled with Force settle in the admin panel. Until
+   then it stops its group from being archived.
+2. People can still delete their own account while they owe money, as in upstream. Only deletion from
+   the admin panel is blocked.
