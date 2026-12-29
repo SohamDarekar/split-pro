@@ -15,6 +15,8 @@ const mails = [];
 
 const decode = (text) =>
   text
+    // SMTP doubles a dot at the start of a line
+    .replace(/^\.\./gm, '.')
     .replace(/=\r\n/g, '')
     .replace(/=([\dA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 

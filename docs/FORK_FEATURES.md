@@ -186,6 +186,49 @@ Files: `styles/globals.css`, `components/Layout/MainLayout.tsx`, `components/ui/
 - [ ] Images are published to GHCR only (`.github/workflows/{docker-publish.yml,publish.yaml}`)
 - [ ] `docker-compose.example.yml`
 
+## 14. Password and passkey sign-in
+
+All optional. Emailed codes and providers work as before, and nobody was signed out by the update.
+
+- [ ] Sign-in page: emailed code first, then "Log in with password" and "Use a passkey". The typed
+      email stays when switching
+- [ ] The browser suggests passkeys on the email field, where it supports that
+- [ ] A failed password sign-in shows one message, whatever the reason
+- [ ] "Forgot password?" emails a link that works once, for 30 minutes. Opening it changes nothing
+- [ ] Account, "Sign-in and security": password, passkeys and "Sign out everywhere else"
+- [ ] Changing any of these first asks for an emailed code, the password or a passkey, which lasts 10
+      minutes. An email reports every change
+- [ ] Resetting a password signs out every session. Changing it keeps only the current one. Signing
+      out a device also stops its push notifications until it signs in again
+- [ ] The last way to sign in can't be removed
+- [ ] Emailed codes have 6 digits, last 10 minutes, allow 5 wrong tries and are replaced by the next.
+      The link in the same email lasts 24 hours and works once
+- [ ] With registrations off, no provider can create an account either. Members can still invite
+      people by email
+- [ ] A provider account is linked only when its email matches, never to whoever is signed in
+
+Good to know:
+
+- **Passkeys belong to the domain in `NEXTAUTH_URL`.** If the app's address changes, they all stop
+  working. People then sign in another way and add new ones.
+- Passkeys need `https` (or `localhost`) and a domain name. Otherwise the app hides them.
+- Set `TRUSTED_PROXIES` behind a reverse proxy. Without it, attempts are limited per account but not
+  per IP address, and the server logs a warning.
+- Without a mail server, "Forgot password" is hidden. Someone who only uses a provider then can't
+  confirm it's them, so they can't add a password or passkey. The settings page says so.
+- With `OAUTH_AUTO_REDIRECT`, people go straight to the provider and never see these options.
+- Tokens and codes are stored only as hashes, and passwords as argon2id hashes in `UserPassword`.
+  Never select these tables' secrets for the browser (`secrets.integration.test.ts` checks).
+
+Files: `server/signIn/*`, `server/api/routers/security.ts`, `server/auth.ts`,
+`pages/api/{sign-in,password-reset}/*`, `pages/api/auth/[...nextauth].ts`,
+`pages/auth/{signin,forgot-password,reset-password}.tsx`, `pages/account/security.tsx`,
+`components/{SignIn,Account/Security}/*`, `hooks/{usePasskeySignIn,usePushSubscriptionSync}.ts`.
+Tables: `LoginCode`, `UserPassword`, `PasswordResetToken`, `Passkey`, `PasskeyChallenge`,
+`SessionConfirmation`, `AuthAttempt` (`prisma/migrations/202612291*`).
+Tests: `tests/integration/{session,loginCode,registrations,password,resetLink,passkey,secrets}.integration.test.ts`,
+`tests/e2e/{sign-in,security}.spec.ts`.
+
 ## Known limits
 
 1. A refund share in `per_expense` can only be settled with Force settle in the admin panel. Until

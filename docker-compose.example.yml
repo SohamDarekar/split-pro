@@ -52,6 +52,9 @@ services:
       - RECURRENCE_TIME=${RECURRENCE_TIME:-00:00}
       # Must match cron.timezone above, so recurring expenses and bill reminders agree on the day.
       - RECURRENCE_TIME_ZONE=${RECURRENCE_TIME_ZONE:-Australia/Melbourne}
+      # The reverse proxy in front of the app, so sign-in attempts are limited per real IP address.
+      # These private ranges suit a proxy on the same Docker network, such as Coolify's.
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       # Uncomment to listen on all interfaces (needed for reverse proxy / Coolify):
       # - HOSTNAME=0.0.0.0
     env_file: .env

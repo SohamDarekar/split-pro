@@ -704,7 +704,8 @@
       "details": "Before you change how you sign in, prove it's really you.",
       "email_code": "Email me a code",
       "title": "Confirm it's you",
-      "unavailable": "This server can't send email, and you have no password or passkey yet, so there's no way to confirm it's you. Ask whoever runs it to set up email."
+      "unavailable": "This server can't send email, and you have no password or passkey yet, so there's no way to confirm it's you. Ask whoever runs it to set up email.",
+      "use_password": "Use my password"
     },
     "errors": {
       "email_failed": "Could not send the email. Try again, or use another way.",

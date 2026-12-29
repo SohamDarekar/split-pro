@@ -79,7 +79,17 @@ test('sets, uses, changes and removes a password', async ({ page, scenario, db, 
   expect(await db.session.count({ where: { sessionToken: token } })).toBe(0);
   expect(await getSessionCookie(page)).toBeDefined();
 
+  // Later on, the password itself can prove who it is
+  await db.sessionConfirmation.deleteMany({ where: { session: { userId: scenario.owner.id } } });
+  await page.reload();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Use my password' }).click();
+  await dialog.getByPlaceholder('Password', { exact: true }).fill(PASSWORD);
+  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(dialog.getByText('That password is wrong.')).toBeVisible();
+  await dialog.getByPlaceholder('Password', { exact: true }).fill(NEW_PASSWORD);
+  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Set a password' })).toBeVisible();
 
