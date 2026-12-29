@@ -17,6 +17,9 @@ export const mailServerConfig = {
   },
 };
 
+/** Browser tests run the development server, but send to a test mail server. */
+const logsEmailsOnly = () => 'development' === env.NODE_ENV && !env.TEST_MODE;
+
 const getTransporter = () => {
   if (transporter) {
     return transporter;
@@ -41,9 +44,7 @@ const getTransporter = () => {
 export async function sendSignUpEmail(email: string, url: string, code: string) {
   const { host } = new URL(url);
 
-  console.log(env.NODE_ENV);
-
-  if ('development' === env.NODE_ENV) {
+  if (logsEmailsOnly()) {
     console.log('Sign in link : ', email, url, code);
     return true;
   }
@@ -62,7 +63,7 @@ export async function sendInviteEmail(email: string, name: string) {
 
   const { host } = new URL(env.NEXTAUTH_URL);
 
-  if ('development' === env.NODE_ENV) {
+  if (logsEmailsOnly()) {
     console.log('Sending invite email', email, name);
     return true;
   }

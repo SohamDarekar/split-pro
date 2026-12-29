@@ -6,6 +6,7 @@ import { limitAttempts } from '~/server/signIn/attempts';
 import { getAppUrl } from '~/server/signIn/config';
 import { emailSchema } from '~/server/signIn/email';
 import { SignInError, getClientIp, isSameOrigin } from '~/server/signIn/request';
+import { getSessionCookieName } from '~/server/signIn/session';
 
 const handler = NextAuth(authOptions);
 
@@ -27,6 +28,14 @@ const nextAuth = async (req: NextApiRequest, res: NextApiResponse) => {
       res.redirect(getErrorUrl('Verification'));
       return undefined;
     }
+  }
+
+  if ('callback' === action && 'email' !== provider) {
+    // NextAuth links the provider's account to whoever is signed in, whatever its email address.
+    // A borrowed phone would be enough to add a way in, so match by email address only.
+    const cookies = { ...req.cookies };
+    delete cookies[getSessionCookieName()];
+    Object.defineProperty(req, 'cookies', { value: cookies, configurable: true });
   }
 
   // Requests from other sites are left for NextAuth to refuse, and don't count

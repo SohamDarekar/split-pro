@@ -99,7 +99,7 @@ variables take precedence. Application `DATABASE_URL` is not used to select test
 Use distinct test ports per worktree and per suite, and a database name ending in `_test`.
 Native PostgreSQL supports IPv4/IPv6 loopback; Docker requires IPv4 loopback. A PostgreSQL
 instance can host `pg_cron` in only one configured database, so suites cannot share a port.
-`E2E_BASE_URL` defaults to `http://127.0.0.1:3176`; give each concurrent browser run its own
+`E2E_BASE_URL` defaults to `http://localhost:3176`; give each concurrent browser run its own
 local HTTP port. Playwright starts its own app and refuses to reuse another running server.
 
 Tests only accept local disposable `_test` databases. Integration resets application tables

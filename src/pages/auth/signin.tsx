@@ -29,6 +29,7 @@ import { Input } from '~/components/ui/input';
 import { LoadingSpinner } from '~/components/ui/spinner';
 import { env } from '~/env';
 import { getServerAuthSession } from '~/server/auth';
+import { getSafePath } from '~/server/signIn/request';
 import { customServerSideTranslations } from '~/utils/i18n/server';
 import VerificationStep from './VerificationStep';
 
@@ -322,7 +323,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
 
   if (session) {
     const redirectUrl = env.DEFAULT_HOMEPAGE == '/home' ? '/balances' : env.DEFAULT_HOMEPAGE;
-    const destination = callbackUrl && !Array.isArray(callbackUrl) ? callbackUrl : redirectUrl;
+    const destination = getSafePath(callbackUrl) ?? redirectUrl;
 
     return {
       redirect: {
@@ -338,7 +339,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
       error: typeof error === 'string' ? error : '',
       feedbackEmail: env.FEEDBACK_EMAIL ?? '',
       providers: Object.values(providers ?? {}),
-      callbackUrl: callbackUrl && !Array.isArray(callbackUrl) ? callbackUrl : '',
+      callbackUrl: getSafePath(callbackUrl) ?? '',
       oauthAutoRedirect: env.OAUTH_AUTO_REDIRECT,
     },
   };
