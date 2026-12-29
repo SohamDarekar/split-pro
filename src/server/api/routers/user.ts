@@ -23,6 +23,10 @@ import { isVapidConfigured } from '~/server/notification';
 import { REST_API_ENABLED } from '~/server/api/restApi';
 import { generateApiKey } from '~/server/api/apiKey';
 import { balanceProcedure, createTRPCRouter, protectedProcedure } from '~/server/api/trpc';
+import {
+  isBankConnectionConfigured,
+  whichBankConnectionConfigured,
+} from '~/server/bankTransactionHelper';
 import { db } from '~/server/db';
 import { deleteAccount } from '~/server/api/services/deleteAccount';
 import { sendFeedbackEmail, sendInviteEmail } from '~/server/mailer';
@@ -501,6 +505,15 @@ export const userMethods = {
       await importUserBalanceFromSplitWise(ctx.session.user.id, input.usersWithBalance);
       await importGroupFromSplitwise(ctx.session.user.id, input.groups);
     }),
+
+  /** Set per server, so prebuilt pages have to ask for them. */
+  getAppSettings: protectedProcedure.query(() => ({
+    enableSendingInvites: env.ENABLE_SENDING_INVITES,
+    feedbackPossible: Boolean(env.FEEDBACK_EMAIL),
+    bankConnectionEnabled: isBankConnectionConfigured(),
+    bankConnection: whichBankConnectionConfigured(),
+    maxUploadFileSizeMB: env.UPLOAD_MAX_FILE_SIZE_MB,
+  })),
 
   getWebPushPublicKey: protectedProcedure.query(() => env.WEB_PUSH_PUBLIC_KEY ?? ''),
 

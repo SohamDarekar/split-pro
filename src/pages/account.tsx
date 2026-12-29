@@ -7,7 +7,6 @@ import {
   KeyRound,
   ShieldCheck,
 } from 'lucide-react';
-import type { GetServerSideProps } from 'next';
 import { signOut, useSession } from 'next-auth/react';
 import { useTranslation } from 'next-i18next';
 import Head from 'next/head';
@@ -25,26 +24,16 @@ import { UpdateName } from '~/components/Account/UpdateDetails';
 import MainLayout from '~/components/Layout/MainLayout';
 import { EntityAvatar } from '~/components/ui/avatar';
 import { Button } from '~/components/ui/button';
-import { env } from '~/env';
-import { customServerSideTranslations } from '~/utils/i18n/server';
+import { useAppSettings } from '~/hooks/useAppSettings';
+import { withI18nStaticProps } from '~/utils/i18n/server';
 import { BankConnection } from '~/components/Account/BankAccount/BankConnection';
 import { bigIntReplacer } from '~/utils/numbers';
-import {
-  isBankConnectionConfigured,
-  whichBankConnectionConfigured,
-} from '~/server/bankTransactionHelper';
 import { api } from '~/utils/api';
 import type { NextPageWithUser } from '~/types';
 import { DebugInfo } from '~/components/Account/DebugInfo';
 import { type AccentColor, DEFAULT_ACCENT_COLOR, isAccentColor } from '~/lib/accentColor';
-import { useAppStore } from '~/store/appStore';
 
-const AccountPage: NextPageWithUser<{
-  feedBackPossible: boolean;
-  bankConnectionEnabled: boolean;
-  bankConnection: string;
-  maxUploadFileSizeMB: number;
-}> = ({ user, feedBackPossible, bankConnectionEnabled, bankConnection, maxUploadFileSizeMB }) => {
+const AccountPage: NextPageWithUser = ({ user }) => {
   const { t } = useTranslation();
   const router = useRouter();
   const { data: session } = useSession();
@@ -52,9 +41,7 @@ const AccountPage: NextPageWithUser<{
   const downloadQuery = api.user.downloadData.useMutation();
   const updateDetailsMutation = api.user.updateUserDetail.useMutation();
 
-  // TODO: Set this globally from env var with app router later
-  const { setMaxUploadFileSizeMB } = useAppStore((s) => s.actions);
-  setMaxUploadFileSizeMB(maxUploadFileSizeMB);
+  const settings = useAppSettings();
 
   const [downloading, setDownloading] = useState(false);
   const [pickedAccentColor, setAccentColor] = useState<AccentColor | null>(null);
@@ -130,8 +117,8 @@ const AccountPage: NextPageWithUser<{
         <SecurityHint />
         <div className="mt-8 flex flex-col gap-4">
           <BankConnection
-            bankConnectionEnabled={bankConnectionEnabled}
-            bankConnection={bankConnection}
+            bankConnectionEnabled={settings?.bankConnectionEnabled ?? false}
+            bankConnection={settings?.bankConnection ?? ''}
           >
             <AccountButton>
               <CreditCard className="size-5 text-teal-500" />
@@ -140,7 +127,7 @@ const AccountPage: NextPageWithUser<{
             </AccountButton>
           </BankConnection>
 
-          {feedBackPossible && <SubmitFeedback />}
+          {settings?.feedbackPossible && <SubmitFeedback />}
 
           <SubscribeNotification />
 
@@ -202,14 +189,6 @@ const AccountPage: NextPageWithUser<{
 
 AccountPage.auth = true;
 
-export const getServerSideProps: GetServerSideProps = async (context) => ({
-  props: {
-    feedbackPossible: Boolean(env.FEEDBACK_EMAIL),
-    bankConnectionEnabled: isBankConnectionConfigured(),
-    bankConnection: whichBankConnectionConfigured(),
-    ...(await customServerSideTranslations(context.locale, ['common', 'currencies'])),
-    maxUploadFileSizeMB: env.UPLOAD_MAX_FILE_SIZE_MB,
-  },
-});
+export const getStaticProps = withI18nStaticProps(['common', 'currencies']);
 
 export default AccountPage;

@@ -1,28 +1,21 @@
-import { type GetServerSideProps } from 'next';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useEffect, useRef } from 'react';
 import { AddOrEditExpensePage } from '~/components/AddExpense/AddExpensePage';
 import MainLayout from '~/components/Layout/MainLayout';
-import { env } from '~/env';
+import { useAppSettings } from '~/hooks/useAppSettings';
 import { cronFromBackend } from '~/lib/cron';
 import { parseCurrencyCode } from '~/lib/currency';
-import { isBankConnectionConfigured } from '~/server/bankTransactionHelper';
 import { useAddExpenseStore } from '~/store/addStore';
 import { type NextPageWithUser } from '~/types';
 import { api } from '~/utils/api';
-import { customServerSideTranslations } from '~/utils/i18n/server';
+import { withI18nStaticProps } from '~/utils/i18n/server';
 import { useTranslationWithUtils } from '~/hooks/useTranslationWithUtils';
 import { toast } from 'sonner';
 import { deserializeDefaultSplit } from '~/lib/defaultSplit';
-import { useAppStore } from '~/store/appStore';
 import { isStringQueryParam } from '~/utils/queryParams';
 
-const AddPage: NextPageWithUser<{
-  enableSendingInvites: boolean;
-  bankConnectionEnabled: boolean;
-  maxUploadFileSizeMB: number;
-}> = ({ user, enableSendingInvites, bankConnectionEnabled, maxUploadFileSizeMB }) => {
+const AddPage: NextPageWithUser = ({ user }) => {
   const { t, getCurrencyHelpersCached } = useTranslationWithUtils();
   const {
     setCurrentUser,
@@ -55,9 +48,7 @@ const AddPage: NextPageWithUser<{
     [resetState],
   );
 
-  // TODO: Set this globally from env var with app router later
-  const { setMaxUploadFileSizeMB } = useAppStore((s) => s.actions);
-  setMaxUploadFileSizeMB(maxUploadFileSizeMB);
+  const settings = useAppSettings();
 
   const router = useRouter();
   const { friendId, groupId, expenseId } = router.query;
@@ -251,11 +242,11 @@ const AddPage: NextPageWithUser<{
         <title>{parsedExpenseId ? t('actions.edit_expense') : t('actions.add_expense')}</title>
       </Head>
       <MainLayout hideAppBar>
-        {currentUser && (!parsedExpenseId || expenseQuery.data) && (
+        {router.isReady && currentUser && (!parsedExpenseId || expenseQuery.data) && (
           <AddOrEditExpensePage
-            enableSendingInvites={enableSendingInvites}
+            enableSendingInvites={settings?.enableSendingInvites ?? false}
             expenseId={parsedExpenseId}
-            bankConnectionEnabled={bankConnectionEnabled}
+            bankConnectionEnabled={settings?.bankConnectionEnabled ?? false}
             recurrence={
               expenseQuery.data?.recurrence
                 ? {
@@ -275,11 +266,4 @@ AddPage.auth = true;
 
 export default AddPage;
 
-export const getServerSideProps: GetServerSideProps = async (context) => ({
-  props: {
-    enableSendingInvites: env.ENABLE_SENDING_INVITES,
-    bankConnectionEnabled: isBankConnectionConfigured(),
-    maxUploadFileSizeMB: env.UPLOAD_MAX_FILE_SIZE_MB,
-    ...(await customServerSideTranslations(context.locale, ['common', 'categories', 'currencies'])),
-  },
-});
+export const getStaticProps = withI18nStaticProps(['common', 'categories', 'currencies']);

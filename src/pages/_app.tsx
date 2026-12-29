@@ -14,6 +14,7 @@ import { LoadingSpinner } from '~/components/ui/spinner';
 import { ThemeProvider } from 'next-themes';
 import { CurrencyHelpersProvider } from '~/contexts/CurrencyHelpersContext';
 import { BalanceDateProvider } from '~/contexts/BalanceDateContext';
+import { useAppSettings } from '~/hooks/useAppSettings';
 import { usePushSubscriptionSync } from '~/hooks/usePushSubscriptionSync';
 import { useAppStore } from '~/store/appStore';
 import { api } from '~/utils/api';
@@ -153,7 +154,14 @@ const Auth: React.FC<{ Page: PageWithAuth; pageProps: AppProps['pageProps'] }> =
   const router = useRouter();
   usePushSubscriptionSync('authenticated' === status);
 
-  const { setWebPushPublicKey } = useAppStore((s) => s.actions);
+  const { setWebPushPublicKey, setMaxUploadFileSizeMB } = useAppStore((s) => s.actions);
+  const maxUploadFileSizeMB = useAppSettings()?.maxUploadFileSizeMB;
+
+  useEffect(() => {
+    if (maxUploadFileSizeMB) {
+      setMaxUploadFileSizeMB(maxUploadFileSizeMB);
+    }
+  }, [maxUploadFileSizeMB, setMaxUploadFileSizeMB]);
 
   const { data: webPushPublicKey } = api.user.getWebPushPublicKey.useQuery();
 

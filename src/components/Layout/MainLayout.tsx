@@ -10,7 +10,7 @@ import { type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useTranslation } from 'next-i18next';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { LoadingSpinner } from '../ui/spinner';
 
 interface MainLayoutProps {
@@ -31,7 +31,19 @@ const MainLayout: React.FC<MainLayoutProps> = ({
 }) => {
   const { t } = useTranslation();
   const router = useRouter();
-  const currentPath = router.pathname;
+  // Lights up the tapped item straight away, instead of when its page has opened
+  const [openingPath, setOpeningPath] = useState<string | null>(null);
+  const currentPath = openingPath ?? router.pathname;
+
+  useEffect(() => {
+    const clear = () => setOpeningPath(null);
+    router.events.on('routeChangeComplete', clear);
+    router.events.on('routeChangeError', clear);
+    return () => {
+      router.events.off('routeChangeComplete', clear);
+      router.events.off('routeChangeError', clear);
+    };
+  }, [router.events]);
 
   return (
     <div className="bg-background h-full w-full">
@@ -53,30 +65,35 @@ const MainLayout: React.FC<MainLayoutProps> = ({
             Icon={SolidScaleIcon}
             link="/balances"
             currentPath={currentPath}
+            onOpen={setOpeningPath}
           />
           <NavItemDesktop
             title={t?.('navigation.groups') ?? 'Groups'}
             Icon={SolidUserGroupIcon}
             link="/groups"
             currentPath={currentPath}
+            onOpen={setOpeningPath}
           />
           <NavItemDesktop
             title={t?.('navigation.add_expense') ?? 'Add Expense'}
             Icon={SolidPlusCircleIcon}
             link="/add"
             currentPath={currentPath}
+            onOpen={setOpeningPath}
           />
           <NavItemDesktop
             title={t?.('navigation.activity') ?? 'Activity'}
             Icon={SolidListBulletIcon}
             link="/activity"
             currentPath={currentPath}
+            onOpen={setOpeningPath}
           />
           <NavItemDesktop
             title={t?.('navigation.account') ?? 'Account'}
             Icon={SolidUserCircleIcon}
             link="/account"
             currentPath={currentPath}
+            onOpen={setOpeningPath}
           />
         </nav>
         <div
@@ -98,48 +115,48 @@ const MainLayout: React.FC<MainLayoutProps> = ({
               children
             )}
           </div>
-          {/* Reserves scroll room below content for the fixed nav below, whose
-              height grows on notched iOS devices once the home-indicator inset
-              is added below — kept additive with the same env() so this stays
-              in sync with the nav's own padding rather than drifting apart. */}
-          <div className="h-[calc(7rem_+_env(safe-area-inset-bottom))] lg:h-0" />
+          {/* Scroll room for the fixed navigation bar below */}
+          <div className="h-28 lg:h-0" />
         </div>
       </div>
 
-      {/* Pb-4 is the base spacing, unchanged on non-notched devices (where
-          env(safe-area-inset-bottom) resolves to 0). env(...) is added on top,
-          not substituted, so notched iPhones get extra clearance above the
-          home-indicator without regressing spacing anywhere else. */}
-      <nav className="bg-background fixed bottom-0 z-40 flex w-full justify-between border-t px-2 pb-[calc(1rem_+_env(safe-area-inset-bottom))] lg:hidden">
+      {/* With the padding of each item, pb-4 is enough to clear the iPhone home indicator. Adding
+          env(safe-area-inset-bottom) as well leaves a large gap. */}
+      <nav className="bg-background fixed bottom-0 z-40 flex w-full justify-between border-t px-2 pb-4 lg:hidden">
         <NavItem
           title={t?.('navigation.balances') ?? 'Balances'}
           Icon={SolidScaleIcon}
           link="/balances"
           currentPath={currentPath}
+          onOpen={setOpeningPath}
         />
         <NavItem
           title={t?.('navigation.groups') ?? 'Groups'}
           Icon={SolidUserGroupIcon}
           link="/groups"
           currentPath={currentPath}
+          onOpen={setOpeningPath}
         />
         <NavItem
           title={t?.('navigation.add') ?? 'Add'}
           Icon={SolidPlusCircleIcon}
           link="/add"
           currentPath={currentPath}
+          onOpen={setOpeningPath}
         />
         <NavItem
           title={t?.('navigation.activity') ?? 'Activity'}
           Icon={SolidListBulletIcon}
           link="/activity"
           currentPath={currentPath}
+          onOpen={setOpeningPath}
         />
         <NavItem
           title={t?.('navigation.account') ?? 'Account'}
           Icon={SolidUserCircleIcon}
           link="/account"
           currentPath={currentPath}
+          onOpen={setOpeningPath}
         />
       </nav>
     </div>
@@ -151,14 +168,16 @@ interface NavItemProps {
   Icon: LucideIcon;
   link: string;
   currentPath?: string;
+  onOpen: (link: string) => void;
 }
 
-const NavItem: React.FC<NavItemProps> = ({ title, Icon, link, currentPath }) => {
+const NavItem: React.FC<NavItemProps> = ({ title, Icon, link, currentPath, onOpen }) => {
   const isActive = currentPath?.startsWith(link);
 
   return (
     <Link
       href={link}
+      onNavigate={() => onOpen(link)}
       className={clsx('flex w-32 flex-col items-center justify-between gap-2 py-4')}
     >
       <Icon className={clsx('h-7 w-7', isActive ? 'text-primary' : 'text-gray-600')} />
@@ -169,11 +188,15 @@ const NavItem: React.FC<NavItemProps> = ({ title, Icon, link, currentPath }) => 
   );
 };
 
-const NavItemDesktop: React.FC<NavItemProps> = ({ title, Icon, link, currentPath }) => {
+const NavItemDesktop: React.FC<NavItemProps> = ({ title, Icon, link, currentPath, onOpen }) => {
   const isActive = currentPath?.startsWith(link);
 
   return (
-    <Link href={link} className={clsx('flex w-[150px] items-center gap-2 py-4')}>
+    <Link
+      href={link}
+      onNavigate={() => onOpen(link)}
+      className={clsx('flex w-[150px] items-center gap-2 py-4')}
+    >
       <Icon className={clsx('h-7 w-7', isActive ? 'text-primary' : 'text-gray-600')} />
       <span className={clsx('capitalize', isActive ? 'text-primary font-medium' : 'text-gray-500')}>
         {title}

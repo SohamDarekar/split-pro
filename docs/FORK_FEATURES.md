@@ -165,12 +165,15 @@ Tests: `tests/addStore.test.ts`, `tests/integration/guests.integration.test.ts`.
 
 ## 12. iPhone and layout fixes
 
-- [ ] Bottom navigation clears the home indicator and has a solid background
+- [ ] Bottom navigation sits just above the home indicator, without a large gap, and is solid
+- [ ] A tapped tab lights up straight away. Add and Account open without waiting for the server:
+      they are prebuilt, and `useAppSettings` loads the server's settings once
 - [ ] Focusing an input does not zoom the page
 - [ ] Taller, rounded inputs; full-width buttons in confirmation dialogs
 
 Files: `styles/globals.css`, `components/Layout/MainLayout.tsx`, `components/ui/{input,drawer}.tsx`,
-`components/SimpleConfirmationDialog.tsx`, `pages/_app.tsx`.
+`components/SimpleConfirmationDialog.tsx`, `hooks/useAppSettings.ts`, `pages/{_app,add,account}.tsx`.
+Tests: `components/Layout/MainLayout.test.tsx`.
 
 ## 13. Smaller choices
 

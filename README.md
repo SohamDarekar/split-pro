@@ -37,7 +37,9 @@ A group's unsettled expenses, bill reminders, running balances in `accumulated` 
 
 ## Why I forked it
 
-<!-- Soham: write 2 or 3 sentences here -->
+I wanted an open source alternative to Splitwise, and SplitPro was a great start. What my housemates and I needed was to settle each expense on its own, so I forked it to add [Settlement Mode](#settlement-mode-explained).
+
+We use it regularly for rent, groceries and other shared costs. Huge thanks to the SplitPro team for the app this is built on.
 
 ## What I added
 
@@ -70,7 +72,8 @@ A group's unsettled expenses, bill reminders, running balances in `accumulated` 
 
 - **Accent colours:** seven, saved to your account, so they follow you to each device.
 - **Group invite QR code:** people nearby can join by scanning it.
-- **iPhone fixes:** the navigation bar clears the home indicator, and the page no longer zooms when you tap a field.
+- **iPhone fix:** the page no longer zooms when you tap a field.
+- **Quick navigation:** the tab you tap lights up straight away, and Add and Account open without waiting for the server.
 
 The full list, with files and tests, is in [docs/FORK_FEATURES.md](docs/FORK_FEATURES.md).
 
