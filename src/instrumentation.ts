@@ -41,6 +41,9 @@ export async function register() {
       setTimeout(checkRecurrenceNotifications, 1000 * 10); // Start after 10 seconds
       setTimeout(checkPaymentReminders, 1000 * 30); // Start after 30 seconds
       setTimeout(checkBillReminderNotifications, 1000 * 45); // Start after 45 seconds
+
+      const { checkExpiredSignInData } = await import('./server/signIn/cleanUp');
+      setTimeout(checkExpiredSignInData, 1000 * 60);
     }
   }
 

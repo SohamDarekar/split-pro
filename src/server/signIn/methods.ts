@@ -2,7 +2,7 @@ import { type Prisma } from '@prisma/client';
 
 import { db } from '~/server/db';
 
-import { getProviderIds, isEmailConfigured } from './config';
+import { arePasskeysAvailable, getProviderIds, isEmailConfigured } from './config';
 import { SignInError } from './request';
 
 export const CONFIRMATION_LIFETIME_MS = 10 * 60 * 1000;
@@ -51,11 +51,13 @@ export const removeMethod = (userId: number, remove: (tx: Transaction) => Promis
       select: {
         email: true,
         password: { select: { userId: true } },
+        passkeys: { select: { id: true }, take: 1 },
         accounts: { where: { provider: { in: getProviderIds() } }, select: { id: true } },
       },
     });
     const canUseCode = isEmailConfigured() && null !== user.email;
-    if (!canUseCode && !user.password && 0 === user.accounts.length) {
+    const canUsePasskey = arePasskeysAvailable() && 0 < user.passkeys.length;
+    if (!canUseCode && !canUsePasskey && !user.password && 0 === user.accounts.length) {
       throw new SignInError('last_method');
     }
     return removed;

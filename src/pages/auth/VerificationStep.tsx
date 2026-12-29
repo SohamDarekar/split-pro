@@ -1,16 +1,15 @@
 // oxlint-disable no-html-link-for-pages
 import { zodResolver } from '@hookform/resolvers/zod';
-import { REGEXP_ONLY_DIGITS } from 'input-otp';
 import { type TFunction, useTranslation } from 'next-i18next';
 import { type FC, useCallback, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { CodeInput } from '~/components/SignIn/CodeInput';
 import { Button } from '~/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '~/components/ui/form';
 import { LOGIN_CODE_LENGTH } from '~/lib/loginCode';
 import { describeSignInError, postSignIn } from '~/lib/signInRequest';
-import { InputOTP, InputOTPGroup, InputOTPSlot } from '~/components/ui/input-otp';
 
 const otpSchema = (t: TFunction) =>
   z.object({
@@ -104,21 +103,7 @@ const VerificationStep: FC<VerificationStepProps> = ({ feedbackEmail, email, cal
 const OTPInput = ({ field }) => (
   <FormItem>
     <FormControl>
-      <InputOTP
-        className="w-[300px]"
-        maxLength={LOGIN_CODE_LENGTH}
-        pattern={REGEXP_ONLY_DIGITS}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        autoFocus
-        {...field}
-      >
-        <InputOTPGroup>
-          {Array.from({ length: LOGIN_CODE_LENGTH }, (_, index) => (
-            <InputOTPSlot key={index} className="w-[50px]" index={index} />
-          ))}
-        </InputOTPGroup>
-      </InputOTP>
+      <CodeInput {...field} />
     </FormControl>
 
     <FormMessage />

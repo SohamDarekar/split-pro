@@ -8,6 +8,7 @@ import {
   SiGoogle,
   SiKeycloak,
 } from '@icons-pack/react-simple-icons';
+import { KeyRound } from 'lucide-react';
 import { type GetServerSideProps, type NextPage } from 'next';
 import { type ClientSafeProvider, getProviders, signIn } from 'next-auth/react';
 import { type TFunction, useTranslation } from 'next-i18next';
@@ -29,9 +30,10 @@ import {
 import { Input } from '~/components/ui/input';
 import { LoadingSpinner } from '~/components/ui/spinner';
 import { env } from '~/env';
+import { usePasskeySignIn } from '~/hooks/usePasskeySignIn';
 import { recallTypedEmail } from '~/lib/typedEmail';
 import { getServerAuthSession } from '~/server/auth';
-import { getHomePath } from '~/server/signIn/config';
+import { arePasskeysAvailable, getHomePath } from '~/server/signIn/config';
 import { getSafePath } from '~/server/signIn/request';
 import { customServerSideTranslations } from '~/utils/i18n/server';
 import VerificationStep from './VerificationStep';
@@ -66,7 +68,15 @@ const Home: NextPage<{
   providers: ClientSafeProvider[];
   callbackUrl?: string;
   oauthAutoRedirect: boolean;
-}> = ({ error, providers: serverProviders, feedbackEmail, callbackUrl, oauthAutoRedirect }) => {
+  passkeysAvailable: boolean;
+}> = ({
+  error,
+  providers: serverProviders,
+  feedbackEmail,
+  callbackUrl,
+  oauthAutoRedirect,
+  passkeysAvailable,
+}) => {
   const { t } = useTranslation();
   const [emailStatus, setEmailStatus] = useState<'idle' | 'sending' | 'success'>('idle');
   const [showVerificationStep, setShowVerificationStep] = useState(false);
@@ -81,6 +91,12 @@ const Home: NextPage<{
     },
   });
 
+  const {
+    supported: hasPasskeys,
+    busy: passkeyBusy,
+    error: passkeyError,
+    onUsePasskey,
+  } = usePasskeySignIn(passkeysAvailable, callbackUrl);
   const email = useWatch({ control: emailForm.control, name: 'email' });
   const hasEmail = providers.some((provider) => 'email' === provider.id);
 
@@ -201,7 +217,7 @@ const Home: NextPage<{
             placeholder={t('auth.email_placeholder')}
             className="w-[300px] text-lg"
             type="email"
-            autoComplete="email"
+            autoComplete="username webauthn"
             {...formField}
           />
         </FormControl>
@@ -309,12 +325,28 @@ const Home: NextPage<{
                   ) : null}
                   {('code' === method || hasEmail) && (
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       className="mt-4 w-[300px]"
                       onClick={() => setMethod('code' === method ? 'password' : 'code')}
                     >
                       {'code' === method ? t('auth.log_in_with_password') : t('auth.use_code')}
                     </Button>
+                  )}
+                  {hasPasskeys && (
+                    <Button
+                      variant="secondary"
+                      className="mt-3 w-[300px]"
+                      disabled={passkeyBusy}
+                      onClick={onUsePasskey}
+                    >
+                      <KeyRound className="mr-2 size-4" />
+                      {t('auth.use_passkey')}
+                    </Button>
+                  )}
+                  {passkeyError && (
+                    <p role="alert" className="mt-3 w-[300px] text-sm text-red-500">
+                      {passkeyError}
+                    </p>
                   )}
                 </>
               )}
@@ -365,6 +397,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
       providers: Object.values(providers ?? {}),
       callbackUrl: getSafePath(callbackUrl) ?? '',
       oauthAutoRedirect: env.OAUTH_AUTO_REDIRECT,
+      passkeysAvailable: arePasskeysAvailable(),
     },
   };
 };

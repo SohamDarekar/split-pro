@@ -88,6 +88,8 @@ export const deleteAccount = async (
         await tx.apiKey.deleteMany({ where: { userId } });
         await tx.userPassword.deleteMany({ where: { userId } });
         await tx.passwordResetToken.deleteMany({ where: { userId } });
+        await tx.passkey.deleteMany({ where: { userId } });
+        await tx.passkeyChallenge.deleteMany({ where: { userId } });
         if (user.email) {
           await tx.verificationToken.deleteMany({ where: { identifier: user.email } });
           await tx.loginCode.deleteMany({ where: { identifier: user.email } });

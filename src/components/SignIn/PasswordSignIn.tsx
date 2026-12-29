@@ -49,7 +49,7 @@ export const PasswordSignIn: React.FC<PasswordSignInProps> = ({
         type="email"
         name="email"
         required
-        autoComplete="username"
+        autoComplete="username webauthn"
         className="text-lg"
         placeholder={t('auth.email_placeholder')}
         aria-label={t('auth.email_placeholder')}

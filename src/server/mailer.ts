@@ -92,6 +92,9 @@ const SECURITY_CHANGES = {
   password_changed: 'Your password was changed, and your other devices were signed out.',
   password_reset:
     'Your password was reset with an emailed link, and all your devices were signed out.',
+  passkey_added: 'A passkey was added to your account.',
+  passkey_removed: 'A passkey was removed from your account.',
+  passkey_renamed: 'A passkey on your account was renamed.',
   password_removed: 'The password was removed from your account.',
 } as const;
 

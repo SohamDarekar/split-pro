@@ -87,6 +87,8 @@ model User {
   sessions             Session[]
   password             UserPassword?
   passwordResetTokens  PasswordResetToken[]
+  passkeys             Passkey[]
+  passkeyChallenges    PasskeyChallenge[]
   apiKeys              ApiKey[]
   hiddenFriendIds      Int[]                      @default([])
   paymentReminders     PaymentReminder[]
@@ -481,6 +483,36 @@ model PasswordResetToken {
   expires   DateTime
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId])
+  @@schema("public")
+}
+
+model Passkey {
+  id           String    @id @default(cuid())
+  userId       Int
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      BigInt
+  transports   String[]
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@schema("public")
+}
+
+/// What a passkey must sign. Used once, within a few minutes, by the browser that asked for it.
+model PasskeyChallenge {
+  tokenHash String   @id
+  challenge String
+  purpose   String
+  userId    Int?
+  expires   DateTime
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expires])
   @@index([userId])
   @@schema("public")
 }

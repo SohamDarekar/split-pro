@@ -35,6 +35,12 @@ const RULES = {
   // Reset links can't be guessed, so this only limits the work of checking them
   reset: PER_IP,
   resetIp: PER_IP,
+  // Passkeys can't be guessed either
+  passkey: PER_IP,
+  passkeyIp: PER_IP,
+  // The sign-in page asks for a challenge when it opens and every few minutes after
+  passkeyOptions: { ...PER_IP, free: 200 },
+  passkeyOptionsIp: { ...PER_IP, free: 200 },
   // Confirming who you are while signed in
   confirmCodeRequest: { free: 3, baseSeconds: 30, maxSeconds: 300, windowSeconds: HOUR },
   confirmCodeRequestIp: PER_IP,

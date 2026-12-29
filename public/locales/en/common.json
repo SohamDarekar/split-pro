@@ -199,7 +199,8 @@
     "show": "Show",
     "signing_in": "Logging in…",
     "trouble_logging_in": "Trouble logging in? Contact",
-    "use_code": "Use a code instead"
+    "use_code": "Use a code instead",
+    "use_passkey": "Use a passkey"
   },
   "balance_list": {
     "gets": "{receiverRole, select, you {You get {amount} from {payer}} other {{receiver} gets {amount} from {payerRole, select, you {you} other {{payer}}}}}",
@@ -291,6 +292,7 @@
     "otp_invalid": "Enter the 6-digit code",
     "otp_required": "Enter the 6-digit code",
     "otp_wrong": "That code is wrong or has expired. You can ask for a new one.",
+    "passkey_failed": "That passkey didn't work here. Try another way to sign in.",
     "password_too_common": "That password is too easy to guess. Choose another.",
     "password_too_long": "Use 128 characters or fewer.",
     "password_too_short": "Use at least 10 characters.",
@@ -693,5 +695,72 @@
   },
   "activity_search": {
     "no_results": "No matching activity"
+  },
+  "security": {
+    "confirm": {
+      "another_way": "Try another way",
+      "code": "6-digit code",
+      "code_sent": "We've emailed a 6-digit code to {email}.",
+      "details": "Before you change how you sign in, prove it's really you.",
+      "email_code": "Email me a code",
+      "title": "Confirm it's you",
+      "unavailable": "This server can't send email, and you have no password or passkey yet, so there's no way to confirm it's you. Ask whoever runs it to set up email."
+    },
+    "errors": {
+      "email_failed": "Could not send the email. Try again, or use another way.",
+      "last_method": "This is your only way to sign in. Add another one first.",
+      "passkey_exists": "This device already has a passkey for your account.",
+      "too_many_attempts": "Too many attempts. Wait a few minutes, or use another way.",
+      "wrong_passkey": "That passkey didn't work. Please try again.",
+      "wrong_password": "That password is wrong."
+    },
+    "hint": {
+      "dismiss": "Dismiss",
+      "link": "Set them up",
+      "text": "You can now also sign in with a password or a passkey, such as Face ID or your fingerprint. Emailed codes keep working."
+    },
+    "passkeys": {
+      "add": "Add a passkey",
+      "add_details": "Give it a name, so you can recognise it later. Your device then asks for your face, fingerprint or screen lock.",
+      "added": "Added {date}",
+      "added_message": "Passkey added",
+      "continue": "Continue",
+      "details": "Sign in with your face, fingerprint or screen lock instead of a code.",
+      "last_used": "last used {date}",
+      "name": "Name",
+      "never_used": "never used",
+      "remove_details": "It will no longer sign you in. You can also delete it from your device's password settings.",
+      "remove_named": "Remove {name}",
+      "remove_title": "Remove “{name}”?",
+      "removed_message": "Passkey removed",
+      "rename": "Rename",
+      "rename_details": "The name is only shown to you.",
+      "rename_named": "Rename {name}",
+      "rename_title": "Rename passkey",
+      "renamed_message": "Passkey renamed",
+      "title": "Passkeys",
+      "unsupported": "This browser doesn't support passkeys."
+    },
+    "password": {
+      "change": "Change",
+      "change_details": "This signs you out on all your other devices.",
+      "change_title": "Change password",
+      "details": "Optional. Emailed codes keep working either way.",
+      "remove_details": "You can still sign in your other ways.",
+      "remove_title": "Remove your password?",
+      "removed": "Password removed",
+      "saved": "Password saved",
+      "set": "Set a password",
+      "set_on": "Set {date}",
+      "set_title": "Set a password"
+    },
+    "remove": "Remove",
+    "sessions": {
+      "details": "{count, plural, =0 {You are only signed in here.} one {You are signed in on # other device or browser.} other {You are signed in on # other devices or browsers.}}",
+      "done": "Signed out everywhere else",
+      "sign_out": "Sign out everywhere else",
+      "title": "Sessions"
+    },
+    "title": "Sign-in and security"
   }
 }

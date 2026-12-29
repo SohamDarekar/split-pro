@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 import { env } from '~/env';
 
 export const SESSION_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
@@ -19,6 +21,17 @@ export const getProviderIds = () => [
     ? [env.OIDC_NAME?.toLowerCase() ?? 'oidc']
     : []),
 ];
+
+/**
+ * Browsers only allow passkeys on https or localhost, and never on a bare IP address. They belong to
+ * the domain, so they stop working if the app's address changes.
+ */
+export const arePasskeysAvailable = () => {
+  const { protocol, hostname } = getAppUrl();
+  return (
+    'localhost' === hostname || ('https:' === protocol && !isIP(hostname.replace(/^\[|\]$/g, '')))
+  );
+};
 
 /** Emailed codes and reset links need a mail server. */
 export const isEmailConfigured = () => Boolean(env.EMAIL_SERVER_HOST);
