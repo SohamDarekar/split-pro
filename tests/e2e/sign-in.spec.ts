@@ -146,3 +146,40 @@ test('never redirects a signed-in person to another site', async ({ page, baseUR
     expect(new URL(response.headers().location!, baseURL).origin).toBe(baseURL);
   }
 });
+
+test('keeps an email typed before the page has finished loading', async ({ page }) => {
+  await page.goto('about:blank');
+  await page.context().clearCookies();
+  for (const [path, email] of [
+    ['signin', 'early@example.test'],
+    ['forgot-password', 'earlier@example.test'],
+  ] as const) {
+    let startScripts = () => {};
+    const typed = new Promise<void>((resolve) => {
+      startScripts = resolve;
+    });
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await typed;
+      await route.continue();
+    });
+    await page.goto(`/en/auth/${path}`, { waitUntil: 'commit' });
+    const field = page.getByPlaceholder('Enter your email');
+    // Like a password manager, as the development server hides the page until its scripts run
+    await field.evaluate((element: HTMLInputElement, value) => {
+      element.value = value;
+    }, email);
+    await expect(field).toHaveValue(email);
+    startScripts();
+    await page.waitForLoadState('networkidle');
+    await expect(field).toHaveValue(email);
+    if ('signin' === path) {
+      // The form knows it too, not just the field
+      await page.getByRole('button', { name: 'Log in with password' }).click();
+      await expect(field).toHaveValue(email);
+    } else {
+      await page.getByRole('button', { name: 'Send link' }).click();
+      await expect(page.getByText(/If that account exists/)).toBeVisible();
+    }
+    await page.unrouteAll({ behavior: 'wait' });
+  }
+});

@@ -12,7 +12,7 @@ import { KeyRound } from 'lucide-react';
 import { type GetServerSideProps, type NextPage } from 'next';
 import { type ClientSafeProvider, getProviders, signIn } from 'next-auth/react';
 import { type TFunction, useTranslation } from 'next-i18next';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -31,7 +31,7 @@ import { Input } from '~/components/ui/input';
 import { LoadingSpinner } from '~/components/ui/spinner';
 import { env } from '~/env';
 import { usePasskeySignIn } from '~/hooks/usePasskeySignIn';
-import { recallTypedEmail } from '~/lib/typedEmail';
+import { getStartingEmail } from '~/lib/typedEmail';
 import { getServerAuthSession } from '~/server/auth';
 import { arePasskeysAvailable, getHomePath } from '~/server/signIn/config';
 import { getSafePath } from '~/server/signIn/request';
@@ -100,8 +100,10 @@ const Home: NextPage<{
   const email = useWatch({ control: emailForm.control, name: 'email' });
   const hasEmail = providers.some((provider) => 'email' === provider.id);
 
-  useEffect(() => {
-    emailForm.setValue('email', recallTypedEmail());
+  // Before anything renders again, which would empty a field that was typed in early
+  useLayoutEffect(() => {
+    const field = document.querySelector<HTMLInputElement>('input[name="email"]');
+    emailForm.setValue('email', getStartingEmail(field));
   }, [emailForm]);
 
   // Client-side fallback for getProviders when server-side call fails

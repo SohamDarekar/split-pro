@@ -9,6 +9,13 @@ export const rememberTypedEmail = (email: string) => {
   }
 };
 
+/**
+ * What to put in a page's email field when its scripts start: what someone or their password manager
+ * already typed while the page was loading, or else the address from the previous page.
+ */
+export const getStartingEmail = (field: HTMLInputElement | null) =>
+  field?.value || recallTypedEmail();
+
 export const recallTypedEmail = (): string => {
   try {
     return sessionStorage.getItem(KEY) ?? '';

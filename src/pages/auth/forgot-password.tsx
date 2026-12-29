@@ -1,27 +1,30 @@
 import { type GetServerSideProps, type NextPage } from 'next';
 import { useTranslation } from 'next-i18next';
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { SignInLayout } from '~/components/SignIn/SignInLayout';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { describeSignInError, postSignIn } from '~/lib/signInRequest';
-import { recallTypedEmail, rememberTypedEmail } from '~/lib/typedEmail';
+import { getStartingEmail, rememberTypedEmail } from '~/lib/typedEmail';
 import { isEmailConfigured } from '~/server/signIn/config';
 import { customServerSideTranslations } from '~/utils/i18n/server';
 
-const subscribeToNothing = () => () => undefined;
-
 const ForgotPasswordPage: NextPage = () => {
   const { t } = useTranslation();
-  const [typedEmail, setEmail] = useState<string | null>(null);
-  const rememberedEmail = useSyncExternalStore(subscribeToNothing, recallTypedEmail, () => '');
-  const email = typedEmail ?? rememberedEmail;
+  const emailRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (emailRef.current) {
+      emailRef.current.value = getStartingEmail(emailRef.current);
+    }
+  }, []);
+
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    const email = emailRef.current?.value ?? '';
     setStatus('sending');
     setError(null);
     rememberTypedEmail(email);
@@ -49,8 +52,7 @@ const ForgotPasswordPage: NextPage = () => {
             className="text-lg"
             placeholder={t('auth.email_placeholder')}
             aria-label={t('auth.email_placeholder')}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            ref={emailRef}
           />
           {error && (
             <p role="alert" className="text-sm text-red-500">
