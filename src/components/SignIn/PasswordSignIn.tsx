@@ -6,6 +6,7 @@ import { PasswordInput } from '~/components/SignIn/PasswordInput';
 import { Button } from '~/components/ui/button';
 import { Input } from '~/components/ui/input';
 import { describeSignInError, postSignIn } from '~/lib/signInRequest';
+import { rememberTypedEmail } from '~/lib/typedEmail';
 
 interface PasswordSignInProps {
   email: string;
@@ -77,7 +78,8 @@ export const PasswordSignIn: React.FC<PasswordSignInProps> = ({
       </Button>
       {canResetPassword && (
         <Link
-          href={{ pathname: '/auth/forgot-password', query: email ? { email } : {} }}
+          href="/auth/forgot-password"
+          onClick={() => rememberTypedEmail(email)}
           className="text-muted-foreground self-center py-1 text-sm underline"
         >
           {t('auth.forgot_password')}

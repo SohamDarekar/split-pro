@@ -30,6 +30,11 @@ const RULES = {
   codeIp: PER_IP,
   password: { free: 5, baseSeconds: 30, maxSeconds: 900, windowSeconds: HOUR },
   passwordIp: PER_IP,
+  resetRequest: { free: 3, baseSeconds: 30, maxSeconds: 900, windowSeconds: HOUR },
+  resetRequestIp: PER_IP,
+  // Reset links can't be guessed, so this only limits the work of checking them
+  reset: PER_IP,
+  resetIp: PER_IP,
   // Confirming who you are while signed in
   confirmCodeRequest: { free: 3, baseSeconds: 30, maxSeconds: 300, windowSeconds: HOUR },
   confirmCodeRequestIp: PER_IP,

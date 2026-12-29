@@ -29,6 +29,7 @@ import {
 import { Input } from '~/components/ui/input';
 import { LoadingSpinner } from '~/components/ui/spinner';
 import { env } from '~/env';
+import { recallTypedEmail } from '~/lib/typedEmail';
 import { getServerAuthSession } from '~/server/auth';
 import { getHomePath } from '~/server/signIn/config';
 import { getSafePath } from '~/server/signIn/request';
@@ -82,6 +83,10 @@ const Home: NextPage<{
 
   const email = useWatch({ control: emailForm.control, name: 'email' });
   const hasEmail = providers.some((provider) => 'email' === provider.id);
+
+  useEffect(() => {
+    emailForm.setValue('email', recallTypedEmail());
+  }, [emailForm]);
 
   // Client-side fallback for getProviders when server-side call fails
   useEffect(() => {
@@ -275,7 +280,7 @@ const Home: NextPage<{
                       email={email}
                       onEmailChange={(value) => emailForm.setValue('email', value)}
                       callbackUrl={callbackUrl}
-                      canResetPassword={false}
+                      canResetPassword={hasEmail}
                     />
                   ) : hasEmail ? (
                     <>

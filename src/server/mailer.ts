@@ -71,9 +71,27 @@ export async function sendConfirmationEmail(email: string, code: string) {
   return await sendMail(email, subject, text, html);
 }
 
+export async function sendPasswordResetEmail(email: string, url: string) {
+  if (logsEmailsOnly()) {
+    console.log('Password reset link: ', email, url);
+    return true;
+  }
+
+  const subject = 'Choose a new SplitPro password';
+  const explanation =
+    'Use this link within 30 minutes to choose a new password. It works once, and signs you out on all your devices.';
+  const ignore = "If you didn't ask for this, you can ignore it. Nothing has changed.";
+  const text = `Hey,\n\n${explanation}\n${url}\n\n${ignore}\n\nThanks,\nSplitPro Team`;
+  const html = `<p>Hey,</p><p>${explanation}</p><p><a href="${url}">Choose a new password</a></p><p>${ignore}</p><p>Thanks,<br/>SplitPro Team</p>`;
+
+  return await sendMail(email, subject, text, html);
+}
+
 const SECURITY_CHANGES = {
   password_added: 'A password was added to your account.',
   password_changed: 'Your password was changed, and your other devices were signed out.',
+  password_reset:
+    'Your password was reset with an emailed link, and all your devices were signed out.',
   password_removed: 'The password was removed from your account.',
 } as const;
 

@@ -86,6 +86,7 @@ model User {
   friendDefaultSplitsB FriendDefaultSplit[]       @relation("FriendDefaultSplitUserB")
   sessions             Session[]
   password             UserPassword?
+  passwordResetTokens  PasswordResetToken[]
   apiKeys              ApiKey[]
   hiddenFriendIds      Int[]                      @default([])
   paymentReminders     PaymentReminder[]
@@ -470,6 +471,17 @@ enum SplitType {
   SETTLEMENT
   CURRENCY_CONVERSION
 
+  @@schema("public")
+}
+
+/// An emailed link to choose a new password. The row is deleted once the link is used.
+model PasswordResetToken {
+  tokenHash String   @id
+  userId    Int
+  expires   DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
   @@schema("public")
 }
 
