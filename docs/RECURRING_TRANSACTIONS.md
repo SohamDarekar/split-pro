@@ -150,11 +150,15 @@ calendar fields. Startup reconciliation then applies `RECURRENCE_TIME`. It also
 records existing occurrence dates to prevent duplicate generation during the
 upgrade. Existing expenses and participants are preserved.
 
-The old browser-offset conversion did not store the original zone or calendar
-intent. Rules already shifted incorrectly cannot be repaired automatically. After
-upgrading, review existing rules, especially the first/last day of a month and
-rules near year boundaries. Correct those schedules in the editor; historical
-expenses are not automatically moved or deleted.
+Browsers used to save schedules in UTC, so midnight on the 15th in Melbourne was
+saved as 13:00 on the 14th. In this fork, `20261101125900_keep_recurrence_days`
+first moves each rule to the day that was meant in `cron.timezone`. **Set
+`cron.timezone` to your own zone before the first start of the new version.** If it
+is still `UTC` then, rules saved in Australia end up a day early.
+
+It assumes everyone is in that zone. After upgrading, review existing rules,
+especially the first/last day of a month and rules set for 11 pm or later. Correct
+those in the editor; historical expenses are not automatically moved or deleted.
 
 ## Checking pg_cron
 

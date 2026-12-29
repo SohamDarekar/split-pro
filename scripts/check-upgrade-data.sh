@@ -161,7 +161,7 @@ while IFS=$'\t' read -r table _; do
 done <"$work/tables"
 
 if ! cmp -s "$work/before/schedules" "$work/after/schedules"; then
-  printf '\nRecurring expenses now run at one set time (RECURRENCE_TIME). Days are kept:\n'
+  printf '\nRecurring expenses, before in UTC and after in %s. Check each day:\n' "${RECURRENCE_TIME_ZONE:-UTC}"
   diff "$work/before/schedules" "$work/after/schedules" | grep '^[<>]' |
     sed 's/^</  before/; s/^>/  after /' || true
 fi
