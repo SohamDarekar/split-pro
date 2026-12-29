@@ -56,6 +56,46 @@ export async function sendSignUpEmail(email: string, url: string, code: string) 
   return await sendMail(email, subject, text, html);
 }
 
+export async function sendConfirmationEmail(email: string, code: string) {
+  if (logsEmailsOnly()) {
+    console.log('Confirmation code: ', email, code);
+    return true;
+  }
+
+  const subject = "Confirm it's you on SplitPro";
+  const explanation =
+    "Use this code within 10 minutes to change how you sign in to SplitPro. If you didn't ask for it, someone may be using a device where you're signed in.";
+  const text = `Hey,\n\n${explanation}\n\n${code}\n\nThanks,\nSplitPro Team`;
+  const html = `<p>Hey,</p><p>${explanation}</p><p><b>${code}</b></p><p>Thanks,<br/>SplitPro Team</p>`;
+
+  return await sendMail(email, subject, text, html);
+}
+
+const SECURITY_CHANGES = {
+  password_added: 'A password was added to your account.',
+  password_changed: 'Your password was changed, and your other devices were signed out.',
+  password_removed: 'The password was removed from your account.',
+} as const;
+
+export type SecurityChange = keyof typeof SECURITY_CHANGES;
+
+/** Tells someone that a way to sign in to their account changed, in case it wasn't them. */
+export async function sendSecurityEmail(email: string, change: SecurityChange) {
+  if (logsEmailsOnly()) {
+    console.log('Security email: ', email, change);
+    return true;
+  }
+
+  const url = new URL('/account/security', env.NEXTAUTH_URL).toString();
+  const subject = 'Your SplitPro sign-in settings changed';
+  const warning =
+    "If this wasn't you, sign in with an emailed code, check your settings and sign out everywhere else:";
+  const text = `Hey,\n\n${SECURITY_CHANGES[change]}\n\n${warning}\n${url}\n\nThanks,\nSplitPro Team`;
+  const html = `<p>Hey,</p><p>${SECURITY_CHANGES[change]}</p><p>${warning}</p><p><a href="${url}">Sign-in and security</a></p><p>Thanks,<br/>SplitPro Team</p>`;
+
+  return await sendMail(email, subject, text, html);
+}
+
 export async function sendInviteEmail(email: string, name: string) {
   if (!env.ENABLE_SENDING_INVITES) {
     throw new Error('Sending invites is not enabled');

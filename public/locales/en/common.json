@@ -175,13 +175,21 @@
   "auth": {
     "continue_with": "Continue with {provider}",
     "email_placeholder": "Enter your email",
+    "forgot_password": "Forgot password?",
+    "hide": "Hide",
+    "log_in": "Log in",
+    "log_in_with_password": "Log in with password",
     "no_providers_configured": "No authentication providers configured",
     "no_providers_instructions": "Please configure at least one authentication provider to sign in. See the",
     "otp_sent": "We've emailed you a 6-digit code. Enter it here, or open the link in the email.",
+    "password": "Password",
     "send_magic_link": "Send code",
     "sending": "Sending…",
     "setup_instructions": "Docker setup instructions",
-    "trouble_logging_in": "Trouble logging in? Contact"
+    "show": "Show",
+    "signing_in": "Logging in…",
+    "trouble_logging_in": "Trouble logging in? Contact",
+    "use_code": "Use a code instead"
   },
   "balance_list": {
     "gets": "{receiverRole, select, you {You get {amount} from {payer}} other {{receiver} gets {amount} from {payerRole, select, you {you} other {{payer}}}}}",
@@ -288,7 +296,8 @@
     "unsubscribe_error": "Error unsubscribing notification",
     "upload_failed": "Failed to upload file",
     "uploading_error": "Error uploading file",
-    "valid_email": "Enter valid email"
+    "valid_email": "Enter valid email",
+    "wrong_password": "That email and password don't match. If you've never set a password, use a code instead."
   },
   "expense_details": {
     "add_expense": "Add expense",

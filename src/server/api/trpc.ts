@@ -19,6 +19,8 @@ import { env } from '~/env';
 import { withCurrentBalances } from '~/server/api/services/balanceQuery';
 import { getServerAuthSession } from '~/server/auth';
 import { db } from '~/server/db';
+import { getClientIp, isSameOrigin } from '~/server/signIn/request';
+import { getSessionToken } from '~/server/signIn/session';
 import { TIME_ZONE_HEADER, parseTimeZone } from '~/utils/timeZone';
 
 /**
@@ -33,6 +35,14 @@ export interface CreateContextOptions {
   session: Session | null;
   db?: PrismaClient;
   timeZone?: string | string[];
+  request?: RequestInfo;
+}
+
+/** What the sign-in settings need to know about the browser that is asking. */
+export interface RequestInfo {
+  sessionToken: string | null;
+  sameOrigin: boolean;
+  ip: string | null;
 }
 
 /**
@@ -49,6 +59,7 @@ export const createInnerTRPCContext = (opts: CreateContextOptions) => ({
   session: opts.session,
   db: opts.db ?? db,
   timeZone: parseTimeZone(opts.timeZone),
+  request: opts.request ?? { sessionToken: null, sameOrigin: false, ip: null },
 });
 
 /**
@@ -66,6 +77,11 @@ export const createTRPCContext = async (opts: CreateNextContextOptions) => {
   return createInnerTRPCContext({
     session,
     timeZone: req.headers[TIME_ZONE_HEADER],
+    request: {
+      sessionToken: getSessionToken(req),
+      sameOrigin: isSameOrigin(req),
+      ip: getClientIp(req),
+    },
   });
 };
 

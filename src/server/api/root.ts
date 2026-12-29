@@ -6,6 +6,7 @@ import { bankTransactionsRouter } from './routers/bankTransactions';
 import { expenseRouter } from './routers/expense';
 import { adminRouter } from './routers/admin';
 import { billReminderRouter } from './routers/billReminder';
+import { securityRouter } from './routers/security';
 
 /**
  * This is the primary router for your server.
@@ -19,6 +20,7 @@ export const appRouter = createTRPCRouter({
   expense: expenseRouter,
   admin: adminRouter,
   billReminder: billReminderRouter,
+  security: securityRouter,
 });
 
 // Export type definition of API

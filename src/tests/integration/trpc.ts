@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { type Session } from 'next-auth';
 
 import { appRouter } from '~/server/api/root';
@@ -31,4 +32,27 @@ export const adminCallerFor = (userId: number) => {
       db,
     }),
   );
+};
+
+/** A caller with a real session, which the sign-in settings need. */
+export const securityCallerFor = async (
+  userId: number,
+  { confirmed = false, sameOrigin = true, ip = null as string | null } = {},
+) => {
+  const session = await db.session.create({
+    data: {
+      userId,
+      sessionToken: randomUUID(),
+      expires: new Date(Date.now() + 3_600_000),
+      ...(confirmed ? { confirmation: { create: { confirmedAt: new Date() } } } : {}),
+    },
+  });
+  const caller = appRouter.createCaller(
+    createInnerTRPCContext({
+      session: sessionFor(userId),
+      db,
+      request: { sessionToken: session.sessionToken, sameOrigin, ip },
+    }),
+  );
+  return caller.security;
 };

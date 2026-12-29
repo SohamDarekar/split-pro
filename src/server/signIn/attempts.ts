@@ -28,6 +28,13 @@ const RULES = {
   // On top of the 5 tries each code allows, so guessing doesn't restart with each new code
   code: { free: 10, baseSeconds: 60, maxSeconds: HOUR, windowSeconds: 24 * HOUR },
   codeIp: PER_IP,
+  password: { free: 5, baseSeconds: 30, maxSeconds: 900, windowSeconds: HOUR },
+  passwordIp: PER_IP,
+  // Confirming who you are while signed in
+  confirmCodeRequest: { free: 3, baseSeconds: 30, maxSeconds: 300, windowSeconds: HOUR },
+  confirmCodeRequestIp: PER_IP,
+  confirm: { free: 5, baseSeconds: 30, maxSeconds: 900, windowSeconds: HOUR },
+  confirmIp: PER_IP,
 } satisfies Record<string, AttemptRule>;
 
 export type AttemptMethod = keyof {

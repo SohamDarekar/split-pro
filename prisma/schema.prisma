@@ -28,11 +28,32 @@ model Account {
 }
 
 model Session {
-  id           String   @id @default(cuid())
-  sessionToken String   @unique
+  id           String               @id @default(cuid())
+  sessionToken String               @unique
   userId       Int
   expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  confirmation SessionConfirmation?
+
+  @@schema("public")
+}
+
+/// When the person last proved who they are in this session, which changing sign-in methods needs.
+model SessionConfirmation {
+  sessionId   String   @id
+  confirmedAt DateTime
+  session     Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@schema("public")
+}
+
+/// Kept apart from User, because many queries return whole users to the browser.
+model UserPassword {
+  userId    Int      @id
+  hash      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@schema("public")
 }
@@ -64,6 +85,7 @@ model User {
   friendDefaultSplitsA FriendDefaultSplit[]       @relation("FriendDefaultSplitUserA")
   friendDefaultSplitsB FriendDefaultSplit[]       @relation("FriendDefaultSplitUserB")
   sessions             Session[]
+  password             UserPassword?
   apiKeys              ApiKey[]
   hiddenFriendIds      Int[]                      @default([])
   paymentReminders     PaymentReminder[]

@@ -12,10 +12,11 @@ import { type GetServerSideProps, type NextPage } from 'next';
 import { type ClientSafeProvider, getProviders, signIn } from 'next-auth/react';
 import { type TFunction, useTranslation } from 'next-i18next';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { LanguageSelector } from '~/components/LanguageSelector';
+import { PasswordSignIn } from '~/components/SignIn/PasswordSignIn';
 import { Button } from '~/components/ui/button';
 import {
   Form,
@@ -29,6 +30,7 @@ import { Input } from '~/components/ui/input';
 import { LoadingSpinner } from '~/components/ui/spinner';
 import { env } from '~/env';
 import { getServerAuthSession } from '~/server/auth';
+import { getHomePath } from '~/server/signIn/config';
 import { getSafePath } from '~/server/signIn/request';
 import { customServerSideTranslations } from '~/utils/i18n/server';
 import VerificationStep from './VerificationStep';
@@ -68,6 +70,7 @@ const Home: NextPage<{
   const [emailStatus, setEmailStatus] = useState<'idle' | 'sending' | 'success'>('idle');
   const [showVerificationStep, setShowVerificationStep] = useState(false);
   const [providers, setProviders] = useState<ClientSafeProvider[]>(serverProviders);
+  const [method, setMethod] = useState<'code' | 'password'>('code');
   const [isLoadingProviders, setIsLoadingProviders] = useState(false);
 
   const emailForm = useForm<EmailFormValues>({
@@ -76,6 +79,9 @@ const Home: NextPage<{
       email: '',
     },
   });
+
+  const email = useWatch({ control: emailForm.control, name: 'email' });
+  const hasEmail = providers.some((provider) => 'email' === provider.id);
 
   // Client-side fallback for getProviders when server-side call fails
   useEffect(() => {
@@ -150,8 +156,11 @@ const Home: NextPage<{
 
   const onEmailSubmit = useCallback(async () => {
     setEmailStatus('sending');
-    const email = emailForm.getValues().email.toLowerCase();
-    const result = await signIn('email', { email, callbackUrl, redirect: false });
+    const result = await signIn('email', {
+      email: emailForm.getValues().email.toLowerCase(),
+      callbackUrl,
+      redirect: false,
+    });
     if (!result || result.error) {
       setEmailStatus('idle');
       toast.error(describeError(result?.error ?? 'EmailSignin'), { duration: 5000 });
@@ -187,6 +196,7 @@ const Home: NextPage<{
             placeholder={t('auth.email_placeholder')}
             className="w-[300px] text-lg"
             type="email"
+            autoComplete="email"
             {...formField}
           />
         </FormControl>
@@ -201,11 +211,7 @@ const Home: NextPage<{
 
   if (showVerificationStep) {
     return (
-      <VerificationStep
-        feedbackEmail={feedbackEmail}
-        email={emailForm.getValues().email}
-        callbackUrl={callbackUrl}
-      />
+      <VerificationStep feedbackEmail={feedbackEmail} email={email} callbackUrl={callbackUrl} />
     );
   }
 
@@ -264,7 +270,14 @@ const Home: NextPage<{
                       <div className="absolute h-px w-[300px] bg-linear-to-r from-zinc-800 via-zinc-300 to-zinc-800" />
                     </div>
                   )}
-                  {providers.find((provider) => 'email' === provider.id) ? (
+                  {'password' === method ? (
+                    <PasswordSignIn
+                      email={email}
+                      onEmailChange={(value) => emailForm.setValue('email', value)}
+                      callbackUrl={callbackUrl}
+                      canResetPassword={false}
+                    />
+                  ) : hasEmail ? (
                     <>
                       <Form {...emailForm}>
                         <form
@@ -289,6 +302,15 @@ const Home: NextPage<{
                       </Form>
                     </>
                   ) : null}
+                  {('code' === method || hasEmail) && (
+                    <Button
+                      variant="ghost"
+                      className="mt-4 w-[300px]"
+                      onClick={() => setMethod('code' === method ? 'password' : 'code')}
+                    >
+                      {'code' === method ? t('auth.log_in_with_password') : t('auth.use_code')}
+                    </Button>
+                  )}
                 </>
               )}
               {feedbackEmail && (
@@ -322,12 +344,9 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   const { callbackUrl, error } = context.query;
 
   if (session) {
-    const redirectUrl = env.DEFAULT_HOMEPAGE == '/home' ? '/balances' : env.DEFAULT_HOMEPAGE;
-    const destination = getSafePath(callbackUrl) ?? redirectUrl;
-
     return {
       redirect: {
-        destination: destination ?? '/balances',
+        destination: getSafePath(callbackUrl) ?? getHomePath(),
         permanent: false,
       },
     };
