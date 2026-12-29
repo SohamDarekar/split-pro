@@ -185,7 +185,8 @@ export const env = createEnv({
     WEB_PUSH_PUBLIC_KEY: process.env.WEB_PUSH_PUBLIC_KEY,
     FEEDBACK_EMAIL: process.env.FEEDBACK_EMAIL,
     DISCORD_WEBHOOK_URL: process.env.DISCORD_WEBHOOK_URL,
-    DEFAULT_HOMEPAGE: process.env.DEFAULT_HOMEPAGE,
+    // Skipping validation also skips Zod defaults; resolve the same default here.
+    DEFAULT_HOMEPAGE: process.env.DEFAULT_HOMEPAGE || '/home',
     CURRENCY_RATE_PROVIDER: process.env.CURRENCY_RATE_PROVIDER,
     OPEN_EXCHANGE_RATES_APP_ID: process.env.OPEN_EXCHANGE_RATES_APP_ID,
     OIDC_NAME: process.env.OIDC_NAME,

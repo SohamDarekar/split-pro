@@ -7,6 +7,8 @@ process.env.DATABASE_URL = getTestDatabaseUrl();
 process.env.SKIP_ENV_VALIDATION = '1';
 // Keep schedules deterministic because skipped env validation also skips Zod defaults.
 process.env.RECURRENCE_TIME = '00:00';
+// The address of the app, which only a .env file would otherwise set
+process.env.NEXTAUTH_URL = 'http://localhost:3000';
 
 const integrationJestConfig = () =>
   configureJest({
