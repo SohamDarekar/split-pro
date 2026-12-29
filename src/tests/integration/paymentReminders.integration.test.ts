@@ -1,5 +1,5 @@
 import type { sendDuePaymentReminders as SendDuePaymentReminders } from '~/server/api/services/notificationService';
-import { sendPaymentReminderEmail } from '~/server/mailer';
+import { sendCombinedPaymentReminderEmail, sendPaymentReminderEmail } from '~/server/mailer';
 import { pushNotification } from '~/server/notification';
 import { env } from '~/env';
 
@@ -7,7 +7,10 @@ import { db } from './database';
 import { expenseInput, testScenario } from './factories';
 import { callerFor } from './trpc';
 
-jest.mock('~/server/mailer', () => ({ sendPaymentReminderEmail: jest.fn() }));
+jest.mock('~/server/mailer', () => ({
+  sendPaymentReminderEmail: jest.fn(),
+  sendCombinedPaymentReminderEmail: jest.fn(),
+}));
 jest.mock('~/server/notification', () => ({ pushNotification: jest.fn() }));
 
 // The shared setup replaces the notification service; this suite tests the real one
@@ -25,6 +28,8 @@ const pushes = () =>
     text: `${title} ${message}`,
   }));
 const emails = () => jest.mocked(sendPaymentReminderEmail).mock.calls;
+
+const combinedEmails = () => jest.mocked(sendCombinedPaymentReminderEmail).mock.calls;
 
 /** Owner paid 30.00 for three people, so the other two owe 10.00 each. */
 const reminderScenario = async () => {
@@ -192,6 +197,79 @@ describe('payment reminders', () => {
       await Promise.all([sendDuePaymentReminders(onDay(60)), sendDuePaymentReminders(onDay(60))]);
       expect(pushes()).toHaveLength(2);
       expect(emails()).toHaveLength(2);
+    });
+  });
+
+  describe('One message a day', () => {
+    const addOnDays = async (
+      { add, input }: Awaited<ReturnType<typeof reminderScenario>>,
+      days: number[],
+    ) => {
+      // One at a time, as each gets its own date afterwards
+      for (const [index, day] of days.entries()) {
+        // oxlint-disable-next-line no-await-in-loop
+        const id = await add({ ...input, name: `Expense ${index}` });
+        // oxlint-disable-next-line no-await-in-loop
+        await db.expense.update({ where: { id }, data: { createdAt: onDay(day, 0) } });
+      }
+    };
+
+    it('should combine everything due into one push and one email per person', async () => {
+      const scenario = await reminderScenario();
+      // On day 40 these are 40, 39, 15, 10 and 3 days old, and the last isn't due
+      await addOnDays(scenario, [0, 1, 25, 30, 37, 38]);
+      await sendDuePaymentReminders(onDay(40));
+      const { member, outsider } = scenario;
+      expect(pushes()).toHaveLength(2);
+      expect(new Set(pushes().map(({ userId }) => userId))).toEqual(
+        new Set([member.id, outsider.id]),
+      );
+      expect(pushes()[0]!.text).toBe(
+        '5 expenses to settle You owe $10 to Owner for "Expense 0", $10 to Owner for "Expense 1", $10 to Owner for "Expense 2" and 2 more.',
+      );
+      expect(emails()).toEqual([]);
+      expect(combinedEmails()).toHaveLength(2);
+      // Email only covers what is at least 10 days old, oldest first
+      combinedEmails().forEach(([, { expenses }]) =>
+        expect(expenses.map(({ daysOutstanding }) => daysOutstanding)).toEqual([40, 39, 15, 10]),
+      );
+      expect(await db.paymentReminder.count()).toBe(10);
+      await sendDuePaymentReminders(onDay(40, 12));
+      expect(pushes()).toHaveLength(2);
+      await sendDuePaymentReminders(onDay(41));
+      expect(pushes()).toHaveLength(4);
+    });
+
+    it('should not send a second message for an expense that becomes due later that day', async () => {
+      const scenario = await reminderScenario();
+      await addOnDays(scenario, [0]);
+      await sendDuePaymentReminders(onDay(40));
+      await addOnDays(scenario, [1]);
+      await sendDuePaymentReminders(onDay(40, 14));
+      expect(pushes()).toHaveLength(2);
+      await sendDuePaymentReminders(onDay(41));
+      expect(
+        pushes()
+          .slice(2)
+          .map(({ text }) => text),
+      ).toEqual([expect.stringContaining('2 expenses'), expect.stringContaining('2 expenses')]);
+    });
+
+    it('should send one message when two instances check many expenses at once', async () => {
+      await addOnDays(await reminderScenario(), [0, 1, 2, 3, 4]);
+      await Promise.all([1, 2, 3].map(() => sendDuePaymentReminders(onDay(60))));
+      expect(pushes()).toHaveLength(2);
+      expect(combinedEmails()).toHaveLength(2);
+    });
+
+    it('should still reach the others when one person’s message fails', async () => {
+      const { add, input } = await reminderScenario();
+      await add(input);
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      jest.mocked(pushNotification).mockRejectedValueOnce(new Error('broken'));
+      await sendDuePaymentReminders(onDay(10));
+      expect(emails()).toHaveLength(1);
+      expect(pushes()).toHaveLength(2);
     });
   });
 

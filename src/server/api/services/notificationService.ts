@@ -5,7 +5,7 @@ import { type PushMessage } from '~/types';
 
 import { env } from '~/env';
 import { db } from '~/server/db';
-import { sendPaymentReminderEmail } from '~/server/mailer';
+import { sendCombinedPaymentReminderEmail, sendPaymentReminderEmail } from '~/server/mailer';
 import { pushNotification } from '~/server/notification';
 import { getCurrencyHelpers } from '~/utils/numbers';
 import { NON_SPENDING_SPLIT_TYPES } from '~/lib/splitTypes';
@@ -537,52 +537,123 @@ const getDuePaymentReminders = async (now: Date) => {
   );
 };
 
+type DuePaymentReminder = Awaited<ReturnType<typeof getDuePaymentReminders>>[number];
+
+const EMAIL_FROM_DAY = 10;
+/** Phones cut long notifications off. */
+const MAX_EXPENSES_IN_PUSH = 3;
+
 /**
- * Sends only today's reminders: any missed while the app was down are never caught up. Starts at the
- * same hour as bill reminders.
+ * Records today's reminders for one person. Returns false if they already had their message today,
+ * from this version, an older one or a second app instance. Recorded before sending, so a restart
+ * cannot send it again.
+ */
+const claimDailyReminder = (userId: number, reminders: DuePaymentReminder[], now: Date) =>
+  db.$transaction(async (tx) => {
+    // Two instances checking at once take turns here
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+    const latest = await tx.paymentReminder.findFirst({
+      where: { userId },
+      orderBy: { sentAt: 'desc' },
+      select: { sentAt: true },
+    });
+    if (latest && 0 === daysUntil(latest.sentAt, now, env.RECURRENCE_TIME_ZONE)) {
+      return false;
+    }
+    await tx.paymentReminder.createMany({
+      data: reminders.map(({ expenseId, dayOffset }) => ({
+        expenseId,
+        userId,
+        dayOffset,
+        sentAt: now,
+      })),
+      skipDuplicates: true,
+    });
+    return true;
+  });
+
+const sendDailyReminder = async (reminders: DuePaymentReminder[]) => {
+  const { user } = reminders[0]!;
+  const appUrl = process.env.NEXTAUTH_URL ?? '';
+  const items = reminders
+    .toSorted((a, b) => b.daysElapsed - a.daysElapsed)
+    .map(({ expense, amount, daysElapsed }) => {
+      const { toUIString } = getCurrencyHelpers({
+        currency: isCurrencyCode(expense.currency) ? expense.currency : DEFAULT_CURRENCY,
+      });
+      return {
+        payerName: expense.paidByUser.name ?? expense.paidByUser.email ?? 'Someone',
+        expenseName: expense.name,
+        share: toUIString(-amount),
+        expenseUrl: `${appUrl}/expenses/${expense.id}`,
+        path: `/expenses/${expense.id}`,
+        daysOutstanding: daysElapsed,
+      };
+    });
+
+  const [first] = items;
+  if (1 === items.length) {
+    const { payerName, expenseName, share, daysOutstanding, path } = first!;
+    await sendPushNotificationToUsers([user.id], {
+      ...getReminderContent(payerName, expenseName, share, daysOutstanding),
+      data: { url: path },
+    });
+  } else {
+    const lines = items
+      .slice(0, MAX_EXPENSES_IN_PUSH)
+      .map((item) => `${item.share} to ${item.payerName} for "${item.expenseName}"`);
+    const hidden = items.length - lines.length;
+    await sendPushNotificationToUsers([user.id], {
+      title: `${items.length} expenses to settle`,
+      message: `You owe ${lines.join(', ')}${0 < hidden ? ` and ${hidden} more` : ''}.`,
+      data: { url: '/balances' },
+    });
+  }
+
+  const emailed = items.filter(({ daysOutstanding }) => EMAIL_FROM_DAY <= daysOutstanding);
+  if (0 === emailed.length || !user.email) {
+    return;
+  }
+  const recipientName = user.name ?? user.email;
+  if (1 === emailed.length) {
+    await sendPaymentReminderEmail(user.email, { recipientName, ...emailed[0]! });
+    return;
+  }
+  await sendCombinedPaymentReminderEmail(user.email, {
+    recipientName,
+    expenses: emailed,
+    balancesUrl: `${appUrl}/balances`,
+  });
+};
+
+/**
+ * Sends each person at most one push and one email a day, covering every expense whose reminder is
+ * due. Any missed while the app was down are never caught up. Starts at the same hour as bill
+ * reminders.
  */
 export async function sendDuePaymentReminders(now = new Date()) {
   if (!isReminderHour(now, env.RECURRENCE_TIME_ZONE)) {
     return;
   }
   const reminders = await getDuePaymentReminders(now);
+  const byPerson = reminders.reduce(
+    (acc, reminder) => acc.set(reminder.userId, [...(acc.get(reminder.userId) ?? []), reminder]),
+    new Map<number, DuePaymentReminder[]>(),
+  );
 
-  await Promise.all(
-    reminders.map(async ({ expense, user, amount, daysElapsed, dayOffset }) => {
-      // Recorded before sending, so a restart or a second app instance cannot send it again
-      const { count } = await db.paymentReminder.createMany({
-        data: [{ expenseId: expense.id, userId: user.id, dayOffset, sentAt: now }],
-        skipDuplicates: true,
-      });
-      if (0 === count) {
-        return;
-      }
-
-      const { toUIString } = getCurrencyHelpers({
-        currency: isCurrencyCode(expense.currency) ? expense.currency : DEFAULT_CURRENCY,
-      });
-      const share = toUIString(-amount);
-      const payerName = expense.paidByUser.name ?? expense.paidByUser.email ?? 'Someone';
-
-      await sendPushNotificationToUsers([user.id], {
-        ...getReminderContent(payerName, expense.name, share, daysElapsed),
-        data: { url: `/expenses/${expense.id}` },
-      });
-
-      // Send email on day 10+
-      if (daysElapsed >= 10 && user.email) {
-        const appUrl = process.env.NEXTAUTH_URL ?? '';
-        await sendPaymentReminderEmail(user.email, {
-          recipientName: user.name ?? user.email,
-          payerName,
-          expenseName: expense.name,
-          share,
-          expenseUrl: `${appUrl}/expenses/${expense.id}`,
-          daysOutstanding: daysElapsed,
-        });
+  const results = await Promise.allSettled(
+    [...byPerson].map(async ([userId, theirs]) => {
+      if (await claimDailyReminder(userId, theirs, now)) {
+        await sendDailyReminder(theirs);
       }
     }),
   );
+  // One person's failure must not stop the others
+  results.forEach((result) => {
+    if ('rejected' === result.status) {
+      console.error('Error sending a payment reminder', result.reason);
+    }
+  });
 }
 
 export async function checkPaymentReminders() {
