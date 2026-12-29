@@ -55,7 +55,8 @@ mkdir -p "$artifacts"
 built_image=0
 db_image="splitpro-smoke-db:$project"
 http_port=0
-base_url='http://127.0.0.1:3000'
+# Passkeys work on localhost, but not on a bare IP address
+base_url='http://localhost:3000'
 
 # Preserve Docker connection settings, but never inherit application/Compose settings
 # or the checkout's .env into the deployment under test.
@@ -67,12 +68,15 @@ compose_base() {
   env -i "${docker_environment[@]}" \
     SMOKE_IMAGE="$image" SMOKE_DB_IMAGE="$db_image" \
     SMOKE_HTTP_PORT="$http_port" SMOKE_BASE_URL="$base_url" \
+    SMOKE_SERVICES="$root/tests/e2e/services.mjs" \
     docker compose --project-name "$project" --project-directory "$temp" \
     --env-file "$temp/.env" \
     -f "$root/docker/prod/compose.yml" "$@"
 }
 compose() {
-  compose_base -f "$root/docker/test/production.override.yml" "$@"
+  local overrides=(-f "$root/docker/test/production.override.yml")
+  if (( e2e )); then overrides+=(-f "$root/docker/test/e2e.override.yml"); fi
+  compose_base "${overrides[@]}" "$@"
 }
 
 cleanup() {
@@ -110,7 +114,7 @@ POSTGRES_PORT=5432
 DATABASE_URL=postgresql://splitpro:compose-test-password@postgres:5432/splitpro_compose_test?connect_timeout=5&socket_timeout=5
 PORT=3000
 NEXTAUTH_SECRET=production-compose-disposable-test-secret
-NEXTAUTH_URL=http://127.0.0.1:3000
+NEXTAUTH_URL=http://localhost:3000
 NEXTAUTH_URL_INTERNAL=http://127.0.0.1:3000
 GOOGLE_CLIENT_ID=compose-test-client
 GOOGLE_CLIENT_SECRET=compose-test-secret
@@ -195,13 +199,32 @@ check_migrations() {
   [[ -n "$schema_version" ]] || { printf '%s\n' 'Missing application schema version' >&2; exit 1; }
 }
 
+# The libraries for passwords and passkeys, one of which is a compiled binary, as the image ships them
+check_sign_in_libraries() {
+  compose exec -T splitpro node -e '
+    const { hash, verify } = require("@node-rs/argon2");
+    const { generateRegistrationOptions } = require("@simplewebauthn/server");
+    (async () => {
+      const stored = await hash("a password", { algorithm: 2 });
+      if (!stored.startsWith("$argon2id$") || !(await verify(stored, "a password"))) {
+        throw new Error("argon2 does not work in this image");
+      }
+      const { challenge } = await generateRegistrationOptions({
+        rpName: "Test", rpID: "localhost", userName: "test",
+      });
+      if (!challenge) throw new Error("simplewebauthn does not work in this image");
+    })().catch(error => { console.error(error); process.exitCode = 1; });
+  '
+}
+
 printf '%s\n' 'Starting fresh production stack...'
 compose up --wait --wait-timeout "$timeout"
 binding="$(compose port splitpro 3000)"
 http_port="${binding##*:}"
-base_url="http://127.0.0.1:$http_port"
+base_url="http://localhost:$http_port"
 check_http
 check_migrations
+check_sign_in_libraries
 initial_version="$schema_version"
 sql "CREATE TABLE compose_smoke_sentinel (value text NOT NULL); INSERT INTO compose_smoke_sentinel VALUES ('$project');" >/dev/null
 compose exec -T splitpro node -e \

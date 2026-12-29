@@ -60,9 +60,12 @@ initialization, and `pg_cron` installation/configuration. The script writes data
 sentinels, removes and recreates both containers with the same volumes, then checks health,
 migrations, and persistence again. The image's normal startup applies migrations; the harness
 does not pre-apply them. The generated OAuth configuration is a placeholder; external provider
-login is not exercised.
+login is not exercised by the smoke checks. They also hash a password and create a passkey challenge
+inside the image, since one of those libraries is a compiled binary.
 
-With `--e2e`, the script points Playwright at the production server and exposes only this
+With `--e2e`, a small container (`tests/e2e/services.mjs`) stands in for the mail server and an OpenID
+Connect provider, on port 3177 of this computer. The base URL uses `localhost`, because browsers don't
+allow passkeys on an IP address. The script points Playwright at the production server and exposes only this
 stack's disposable `_test` database on a loopback port for the existing scenario/session
 fixtures. `E2E_EXTERNAL_SERVER=1` skips Playwright's development server and requires explicit
 `E2E_BASE_URL` and `E2E_DATABASE_URL`. The production container keeps normal environment

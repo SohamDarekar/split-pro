@@ -273,3 +273,49 @@ test('signs out everywhere else, and the hint stays dismissed', async ({ page, s
   await expect(page.getByText('You are only signed in here.')).toBeVisible();
   expect(await db.session.count({ where: { userId: scenario.owner.id } })).toBe(1);
 });
+
+test('never sends hashes or keys to the browser', async ({ page, scenario, db }) => {
+  const userId = scenario.owner.id;
+  await db.userPassword.create({ data: { userId, hash: '$argon2id$LEAKED' } });
+  await db.passkey.create({
+    data: {
+      userId,
+      credentialId: `LEAKED-${userId}`,
+      publicKey: Buffer.from('LEAKED'),
+      counter: 0,
+      name: 'Phone',
+    },
+  });
+  const token = (await getSessionCookie(page))!.value;
+  const secrets = ['LEAKED', 'argon2', Buffer.from('LEAKED').toString('base64'), token];
+  const bodies: Promise<{ url: string; text: string }>[] = [];
+  page.on('response', (response) => {
+    const url = response.url();
+    if (/\/api\/|\/_next\/data\//.test(url) || 'document' === response.request().resourceType()) {
+      bodies.push(
+        response
+          .text()
+          .catch(() => '')
+          .then((text) => ({ url, text })),
+      );
+    }
+  });
+  const paths = ['balances', 'groups', 'activity', 'account', `groups/${scenario.group.id}`];
+  await paths.reduce(async (previous, path) => {
+    await previous;
+    await page.goto(`/en/${path}`);
+    await page.waitForLoadState('networkidle');
+  }, Promise.resolve());
+  await page.goto('/en/account/security');
+  await expect(page.getByText('Phone', { exact: true })).toBeVisible();
+  const seen = await Promise.all(bodies);
+  expect(seen.some(({ url, text }) => url.includes('/api/auth/session') && '{}' !== text)).toBe(
+    true,
+  );
+  expect(seen.some(({ url }) => url.includes('security.getStatus'))).toBe(true);
+  expect(
+    seen
+      .filter(({ text }) => secrets.some((secret) => text.includes(secret)))
+      .map(({ url }) => url),
+  ).toEqual([]);
+});

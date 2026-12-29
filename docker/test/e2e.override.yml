@@ -1,0 +1,27 @@
+# Added for --e2e: the mail server and identity provider that signing in needs. They share the app's
+# network, so the app and the browser reach them at the same localhost address.
+services:
+  splitpro:
+    ports:
+      - '127.0.0.1:3177:3177'
+    environment:
+      EMAIL_SERVER_HOST: 127.0.0.1
+      EMAIL_SERVER_PORT: '3178'
+      EMAIL_SERVER_USER: test
+      EMAIL_SERVER_PASSWORD: test
+      FROM_EMAIL: splitpro@example.test
+      OIDC_NAME: Test
+      OIDC_CLIENT_ID: test
+      OIDC_CLIENT_SECRET: test
+      OIDC_WELL_KNOWN_URL: http://localhost:3177/.well-known/openid-configuration
+      OIDC_ALLOW_DANGEROUS_EMAIL_LINKING: '1'
+
+  e2e-services:
+    image: ${SMOKE_IMAGE:?err}
+    pull_policy: never
+    network_mode: service:splitpro
+    entrypoint: ['node', '/services.mjs', '3177', '3178']
+    volumes:
+      - ${SMOKE_SERVICES:?err}:/services.mjs:ro
+    depends_on:
+      - splitpro

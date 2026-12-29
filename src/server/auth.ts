@@ -229,7 +229,7 @@ export const getServerAuthSessionForSSG = async (context: GetServerSidePropsCont
 /**
  * Get providers to enable
  */
-function getProviders() {
+export function getProviders() {
   const providersList = [];
 
   if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) {
