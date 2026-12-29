@@ -26,8 +26,11 @@ const savePassword = async (page: Page, password: string) => {
 
 const logOut = async (page: Page) => {
   await page.goto('/en/account');
+  // Sent once the sign-in page is live. Clicks before that do nothing
+  const isLive = page.waitForRequest(/\/api\/sign-in\/passkey-options/);
   await page.getByRole('button', { name: 'Logout' }).click();
   await expect(page).toHaveURL(/\/auth\/signin/);
+  await isLive;
 };
 
 const logInWithPassword = async (page: Page, password: string) => {
@@ -47,7 +50,7 @@ test('sets, uses, changes and removes a password', async ({ page, scenario, db, 
   await savePassword(page, 'password123');
   await expect(page.getByText(/too easy to guess/)).toBeVisible();
   await savePassword(page, PASSWORD);
-  await expect(page.getByText(/^Set /).first()).toBeVisible();
+  await expect(page.getByText(/^Set (?!a password)/)).toBeVisible();
   await expect.poll(async () => (await getMails(email)).at(-1)?.text).toMatch(/password was added/);
 
   await logOut(page);
@@ -113,9 +116,11 @@ test('password and provider sign-in set the same cookie as NextAuth', async ({
   await page.getByRole('button', { name: 'Set a password' }).click();
   await confirmWithCode(page, email);
   await savePassword(page, PASSWORD);
-  await expect(page.getByText(/^Set /).first()).toBeVisible();
+  await expect(page.getByText(/^Set (?!a password)/)).toBeVisible();
 
   const signInAndReadCookie = async (signIn: () => Promise<unknown>) => {
+    // A session check still under way would put the old cookie back
+    await page.waitForLoadState('networkidle');
     await page.goto('about:blank');
     await page.context().clearCookies();
     await signIn();

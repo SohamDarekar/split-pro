@@ -30,6 +30,8 @@ test.describe('Emailed code, link and provider', () => {
     await page.getByRole('button', { name: 'Send code', exact: true }).click();
     const code = getCode(await waitForMail(email));
 
+    // The email can arrive while the email box is still on screen
+    await expect(page.getByText(/emailed you a 6-digit code/)).toBeVisible();
     const input = page.getByRole('textbox');
     await input.fill(code.replace(/^./, (digit) => String((Number(digit) + 1) % 10)));
     await page.getByRole('button', { name: 'Submit' }).click();
@@ -68,7 +70,9 @@ test.describe('Emailed code, link and provider', () => {
     const email = newEmail();
     try {
       await requestCode(page, email);
-      await page.getByRole('textbox').fill(getCode(await waitForMail(email)));
+      const code = getCode(await waitForMail(email));
+      await expect(page.getByText(/emailed you a 6-digit code/)).toBeVisible();
+      await page.getByRole('textbox').fill(code);
       await page.getByRole('button', { name: 'Submit' }).click();
       await expect(page).toHaveURL(/\/(balances|home)$/);
       expect(await db.user.findUniqueOrThrow({ where: { email } })).toMatchObject({
