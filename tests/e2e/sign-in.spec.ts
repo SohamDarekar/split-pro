@@ -56,7 +56,8 @@ test.describe('Emailed code, link and provider', () => {
     try {
       const other = await context.newPage();
       await other.goto(link);
-      await expect(other).toHaveURL(/error=Verification/);
+      await expect(other).toHaveURL(/\/auth\/signin\?.*error=Verification/);
+      await expect(other.getByText(/link has expired or was already used/)).toBeVisible();
       expect(await getSessionCookie(other)).toBeUndefined();
     } finally {
       await context.close();

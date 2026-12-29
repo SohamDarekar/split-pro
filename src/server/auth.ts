@@ -138,6 +138,8 @@ export const authOptions: NextAuthOptions = {
   },
   pages: {
     signIn: '/auth/signin',
+    // Explains an expired link in the reader's language, next to the form for a new one
+    error: '/auth/signin',
   },
   callbacks: {
     session: ({ session, user }) => ({
