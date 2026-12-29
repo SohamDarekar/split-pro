@@ -36,6 +36,8 @@ const logInWithPassword = async (page: Page, password: string) => {
 };
 
 test('sets, uses, changes and removes a password', async ({ page, scenario, db, browser }) => {
+  // Many steps, each of which the development server may first have to compile
+  test.slow();
   const email = scenario.owner.email!;
   await page.goto('/en/account');
   await expect(page.getByText(/can now also sign in with a password/)).toBeVisible();

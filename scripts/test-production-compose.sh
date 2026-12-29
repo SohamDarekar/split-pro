@@ -199,21 +199,24 @@ check_migrations() {
   [[ -n "$schema_version" ]] || { printf '%s\n' 'Missing application schema version' >&2; exit 1; }
 }
 
+sign_in() {
+  curl --silent --show-error --max-time 15 -H "Origin: $base_url" -H 'Content-Type: application/json' \
+    --data "$2" "$base_url/api/sign-in/$1"
+}
 # The libraries for passwords and passkeys, one of which is a compiled binary, as the image ships them
 check_sign_in_libraries() {
+  # An unknown address is still checked against a stand-in hash
+  assert_equal "$(sign_in password '{"email":"nobody@example.test","password":"not the password"}')" \
+    '{"error":"wrong_password"}' 'Password check'
+  assert_equal "$(sign_in passkey-options '{}' | grep -c '"challenge":')" 1 'Passkey challenge'
+  # Loaded on its own too, so that a broken binary can't be mistaken for a wrong password
   compose exec -T splitpro node -e '
     const { hash, verify } = require("@node-rs/argon2");
-    const { generateRegistrationOptions } = require("@simplewebauthn/server");
-    (async () => {
-      const stored = await hash("a password", { algorithm: 2 });
+    hash("a password", { algorithm: 2 }).then(async stored => {
       if (!stored.startsWith("$argon2id$") || !(await verify(stored, "a password"))) {
         throw new Error("argon2 does not work in this image");
       }
-      const { challenge } = await generateRegistrationOptions({
-        rpName: "Test", rpID: "localhost", userName: "test",
-      });
-      if (!challenge) throw new Error("simplewebauthn does not work in this image");
-    })().catch(error => { console.error(error); process.exitCode = 1; });
+    }).catch(error => { console.error(error); process.exitCode = 1; });
   '
 }
 

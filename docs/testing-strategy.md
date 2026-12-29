@@ -60,7 +60,7 @@ initialization, and `pg_cron` installation/configuration. The script writes data
 sentinels, removes and recreates both containers with the same volumes, then checks health,
 migrations, and persistence again. The image's normal startup applies migrations; the harness
 does not pre-apply them. The generated OAuth configuration is a placeholder; external provider
-login is not exercised by the smoke checks. They also hash a password and create a passkey challenge
+login is not exercised by the smoke checks. They also check a password and create a passkey challenge
 inside the image, since one of those libraries is a compiled binary.
 
 With `--e2e`, a small container (`tests/e2e/services.mjs`) stands in for the mail server and an OpenID
