@@ -10,14 +10,18 @@ import KeycloakProvider from 'next-auth/providers/keycloak';
 import { env } from '~/env';
 import { db } from '~/server/db';
 import { sanitiseAdapterAccount } from '~/server/authAccount';
-import { SESSION_MAX_AGE_SECONDS, SESSION_UPDATE_AGE_SECONDS } from '~/server/signIn/config';
+import {
+  SESSION_MAX_AGE_SECONDS,
+  SESSION_UPDATE_AGE_SECONDS,
+  getAppUrl,
+} from '~/server/signIn/config';
 import { normaliseEmail } from '~/server/signIn/email';
 import { issueLoginCode } from '~/server/signIn/loginCode';
+import { areRegistrationsDisabled, isSignUpBlocked } from '~/server/signIn/registration';
 import { createToken, getAuthSecret } from '~/server/signIn/secrets';
 import { parseEnvBoolean } from '~/utils/env';
 
 import { mailServerConfig, sendSignUpEmail } from './mailer';
-import { getBaseUrl } from '~/utils/api';
 import type { OAuthConfig } from 'next-auth/providers/oauth';
 
 /**
@@ -85,12 +89,17 @@ const SplitProPrismaAdapter = (...args: Parameters<typeof PrismaAdapter>): Adapt
       });
       return user && !user.deletedAt ? result : null;
     },
-    createUser: (user: Omit<AdapterUser, 'id'>): Promise<AdapterUser> => {
+    createUser: async (user: Omit<AdapterUser, 'id'>): Promise<AdapterUser> => {
       // oxlint-disable-next-line typescript/no-unsafe-assignment
       const prismaCreateUser = prismaAdapter.createUser;
 
       if (env.INVITE_ONLY) {
         throw new Error('This instance is Invite Only');
+      }
+
+      // The signIn callback explains this to the person; this is the backstop
+      if (await areRegistrationsDisabled()) {
+        throw new Error('Registrations are disabled');
       }
 
       if (!prismaCreateUser) {
@@ -146,7 +155,7 @@ export const authOptions: NextAuthOptions = {
         accentColor: user.accentColor,
       },
     }),
-    async signIn({ user, email }) {
+    async signIn({ user, account }) {
       if ('number' === typeof user.id && Number.isInteger(user.id)) {
         const existingUser = await db.user.findUnique({
           where: { id: user.id },
@@ -157,23 +166,11 @@ export const authOptions: NextAuthOptions = {
         }
       }
 
-      if (email?.verificationRequest) {
-        if (env.DISABLE_EMAIL_SIGNUP) {
-          const existingUser = await db.user.findUnique({ where: { email: user.email } });
-          if (!existingUser) {
-            return `${getBaseUrl()}/auth/signin?error=SignupDisabled`;
-          }
-        }
-
-        const registrationsDisabled = await db.appMetadata.findUnique({
-          where: { key: 'registrations_disabled' },
-        });
-        if (registrationsDisabled?.value === 'true') {
-          const existingUser = await db.user.findUnique({ where: { email: user.email } });
-          if (!existingUser) {
-            return `${getBaseUrl()}/auth/signin?error=SignupDisabled`;
-          }
-        }
+      // Runs for every method, both when a code is requested and when it is used
+      if (await isSignUpBlocked({ email: user.email, account })) {
+        const url = new URL('/auth/signin', getAppUrl());
+        url.searchParams.set('error', 'SignupDisabled');
+        return url.toString();
       }
 
       return true;
