@@ -100,18 +100,29 @@ const Home: NextPage<{
     })();
   }, [serverProviders.length, t]);
 
-  useEffect(() => {
-    if (error) {
-      if ('SignupDisabled' === error) {
-        toast.error(t('errors.signup_disabled'), { duration: 5000 });
-      } else if ('SessionRequired' === error) {
-        return;
-      } else {
-        toast.error(t('errors.signin_error', { error }));
-        console.error('Error during sign-in:', error);
+  const describeError = useCallback(
+    (code: string) => {
+      switch (code) {
+        case 'SignupDisabled':
+          return t('errors.signup_disabled');
+        case 'TooManyAttempts':
+          return t('errors.too_many_codes');
+        case 'Verification':
+          return t('errors.link_expired');
+        case 'EmailSignin':
+          return t('errors.signin_failed');
+        default:
+          return t('errors.signin_error', { error: code });
       }
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    if (error && 'SessionRequired' !== error) {
+      toast.error(describeError(error), { duration: 5000 });
     }
-  }, [error, t]);
+  }, [error, describeError]);
 
   useEffect(() => {
     const oauthProviders = providers.filter((provider) => 'oauth' === provider.type);
@@ -139,10 +150,15 @@ const Home: NextPage<{
   const onEmailSubmit = useCallback(async () => {
     setEmailStatus('sending');
     const email = emailForm.getValues().email.toLowerCase();
+    const result = await signIn('email', { email, callbackUrl, redirect: false });
+    if (!result || result.error) {
+      setEmailStatus('idle');
+      toast.error(describeError(result?.error ?? 'EmailSignin'), { duration: 5000 });
+      return;
+    }
     setShowVerificationStep(true);
-    await signIn('email', { email, callbackUrl, redirect: false });
     setEmailStatus('success');
-  }, [emailForm, setShowVerificationStep, callbackUrl]);
+  }, [emailForm, callbackUrl, describeError]);
 
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {

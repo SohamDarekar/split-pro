@@ -2,9 +2,10 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { adminProcedure, createTRPCRouter } from '~/server/api/trpc';
 import { db } from '~/server/db';
-import { sendSignUpEmail } from '~/server/mailer';
+import { isEmailConfigured } from '~/server/signIn/config';
+import { emailSchema } from '~/server/signIn/email';
+import { sendSignInEmail } from '~/server/signIn/loginCode';
 import { env } from '~/env';
-import { getBaseUrl } from '~/utils/api';
 import { simplifyDebts } from '~/lib/simplify';
 import { deleteAccount } from '~/server/api/services/deleteAccount';
 import {
@@ -330,6 +331,8 @@ export const adminRouter = createTRPCRouter({
     const tokens = await db.verificationToken.findMany({
       where: { expires: { gt: new Date() } },
       orderBy: { expires: 'asc' },
+      // Never the token itself, which could sign someone in
+      select: { identifier: true, expires: true },
     });
 
     const invitedUsers = await db.user.findMany({
@@ -344,18 +347,14 @@ export const adminRouter = createTRPCRouter({
   }),
 
   resendVerification: adminProcedure
-    .input(z.object({ email: z.string().email() }))
+    .input(z.object({ email: emailSchema }))
     .mutation(async ({ input }) => {
-      const token = Math.random().toString(36).substring(2, 7).toLowerCase();
-      const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-      await db.verificationToken.deleteMany({ where: { identifier: input.email } });
-      await db.verificationToken.create({
-        data: { identifier: input.email, token, expires },
-      });
-
-      const url = `${getBaseUrl()}/api/auth/callback/email?callbackUrl=${encodeURIComponent(getBaseUrl())}&token=${token}&email=${encodeURIComponent(input.email)}`;
-      await sendSignUpEmail(input.email, url, token);
+      if (!isEmailConfigured() || !(await sendSignInEmail(input.email))) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Could not send the email. Check the SMTP settings.',
+        });
+      }
 
       return { success: true };
     }),

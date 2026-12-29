@@ -22,3 +22,13 @@ export const callerFor = (userId: number | null, timeZone = 'UTC') =>
   appRouter.createCaller(
     createInnerTRPCContext({ session: null === userId ? null : sessionFor(userId), db, timeZone }),
   );
+
+export const adminCallerFor = (userId: number) => {
+  const session = sessionFor(userId);
+  return appRouter.createCaller(
+    createInnerTRPCContext({
+      session: { ...session, user: { ...session.user, isAdmin: true } },
+      db,
+    }),
+  );
+};

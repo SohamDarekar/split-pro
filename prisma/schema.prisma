@@ -450,3 +450,26 @@ enum SplitType {
 
   @@schema("public")
 }
+
+/// The 6-digit code in a sign-in or confirmation email. The link in the same email is a VerificationToken.
+model LoginCode {
+  identifier    String
+  purpose       String
+  codeHash      String
+  expires       DateTime
+  wrongAttempts Int      @default(0)
+
+  @@id([identifier, purpose])
+  @@schema("public")
+}
+
+/// Counts attempts to sign in per account and per IP address. The key is a hash of either.
+model AuthAttempt {
+  key           String   @id
+  count         Int
+  nextAllowedAt DateTime
+  updatedAt     DateTime
+
+  @@index([updatedAt])
+  @@schema("public")
+}

@@ -88,6 +88,7 @@ export const deleteAccount = async (
         await tx.apiKey.deleteMany({ where: { userId } });
         if (user.email) {
           await tx.verificationToken.deleteMany({ where: { identifier: user.email } });
+          await tx.loginCode.deleteMany({ where: { identifier: user.email } });
         }
         // Nobody else can enter an amount for these bills, and the account can't share new ones.
         await tx.billReminder.deleteMany({ where: { createdBy: userId } });

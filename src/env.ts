@@ -21,6 +21,14 @@ const recurrenceTimeZoneSchema = z
   .refine(isTimeZone, 'RECURRENCE_TIME_ZONE must be an IANA time zone, like Australia/Melbourne')
   .default('UTC');
 
+const trustedProxiesSchema = z
+  .string()
+  .regex(
+    /^[\da-fA-F.:/,\s]*$/,
+    'TRUSTED_PROXIES must be a comma-separated list of IP addresses or ranges, like 10.0.0.0/8',
+  )
+  .optional();
+
 const apiKeysMaxPerUserSchema = z.coerce.number().int().positive().default(10);
 
 export const env = createEnv({
@@ -108,6 +116,7 @@ export const env = createEnv({
     UPLOAD_MAX_FILE_SIZE_MB: z.coerce.number().int().positive().default(10),
     SETTLEMENT_MODE: z.enum(['accumulated', 'per_expense']).default('accumulated'),
     UPLOAD_DIR: z.string().optional(),
+    TRUSTED_PROXIES: trustedProxiesSchema,
   },
 
   /**
@@ -192,6 +201,7 @@ export const env = createEnv({
       : 10,
     SETTLEMENT_MODE: process.env.SETTLEMENT_MODE,
     UPLOAD_DIR: process.env.UPLOAD_DIR,
+    TRUSTED_PROXIES: process.env.TRUSTED_PROXIES,
     NEXT_PUBLIC_APP_VERSION: process.env.NEXT_PUBLIC_APP_VERSION,
     NEXT_PUBLIC_GIT_SHA: process.env.NEXT_PUBLIC_GIT_SHA,
   },

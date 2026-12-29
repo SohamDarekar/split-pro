@@ -11,6 +11,9 @@ import { env } from '~/env';
 import { db } from '~/server/db';
 import { sanitiseAdapterAccount } from '~/server/authAccount';
 import { SESSION_MAX_AGE_SECONDS, SESSION_UPDATE_AGE_SECONDS } from '~/server/signIn/config';
+import { normaliseEmail } from '~/server/signIn/email';
+import { issueLoginCode } from '~/server/signIn/loginCode';
+import { createToken, getAuthSecret } from '~/server/signIn/secrets';
 import { parseEnvBoolean } from '~/utils/env';
 
 import { mailServerConfig, sendSignUpEmail } from './mailer';
@@ -60,6 +63,13 @@ const SplitProPrismaAdapter = (...args: Parameters<typeof PrismaAdapter>): Adapt
 
   return {
     ...prismaAdapter,
+    createVerificationToken: async (verificationToken) => {
+      // A new email replaces the link in any earlier one
+      await db.verificationToken.deleteMany({
+        where: { identifier: verificationToken.identifier },
+      });
+      return prismaAdapter.createVerificationToken?.(verificationToken);
+    },
     deleteSession: async (sessionToken) => {
       // Account deletion already revokes sessions before the browser signs out.
       await db.session.deleteMany({ where: { sessionToken } });
@@ -245,14 +255,15 @@ function getProviders() {
       EmailProvider({
         from: env.FROM_EMAIL,
         server: mailServerConfig,
-        async sendVerificationRequest({ identifier: email, url, token }) {
-          const result = await sendSignUpEmail(email, url, token);
+        secret: getAuthSecret(),
+        normalizeIdentifier: normaliseEmail,
+        // The link holds a long random token; the short code is separate and allows few guesses
+        generateVerificationToken: createToken,
+        async sendVerificationRequest({ identifier: email, url }) {
+          const result = await sendSignUpEmail(email, url, await issueLoginCode(email));
           if (!result) {
             throw new Error('Failed to send email');
           }
-        },
-        generateVerificationToken() {
-          return Math.random().toString(36).substring(2, 7).toLowerCase();
         },
       }),
     );
