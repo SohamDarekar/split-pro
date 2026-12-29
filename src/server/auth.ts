@@ -10,6 +10,7 @@ import KeycloakProvider from 'next-auth/providers/keycloak';
 import { env } from '~/env';
 import { db } from '~/server/db';
 import { sanitiseAdapterAccount } from '~/server/authAccount';
+import { SESSION_MAX_AGE_SECONDS, SESSION_UPDATE_AGE_SECONDS } from '~/server/signIn/config';
 import { parseEnvBoolean } from '~/utils/env';
 
 import { mailServerConfig, sendSignUpEmail } from './mailer';
@@ -110,9 +111,6 @@ const SplitProPrismaAdapter = (...args: Parameters<typeof PrismaAdapter>): Adapt
  *
  * @see https://next-auth.js.org/configuration/options
  */
-const SESSION_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
-const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
-
 export const authOptions: NextAuthOptions = {
   session: {
     strategy: 'database',
