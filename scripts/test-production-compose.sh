@@ -227,7 +227,6 @@ http_port="${binding##*:}"
 base_url="http://localhost:$http_port"
 check_http
 check_migrations
-check_sign_in_libraries
 initial_version="$schema_version"
 sql "CREATE TABLE compose_smoke_sentinel (value text NOT NULL); INSERT INTO compose_smoke_sentinel VALUES ('$project');" >/dev/null
 compose exec -T splitpro node -e \
@@ -239,6 +238,8 @@ compose down
 compose up --wait --wait-timeout "$timeout"
 check_http
 check_migrations
+# Only now does the public address match NEXTAUTH_URL, which signing in insists on
+check_sign_in_libraries
 assert_equal "$schema_version" "$initial_version" 'Application migration version persists'
 assert_equal "$(sql 'SELECT value FROM compose_smoke_sentinel')" "$project" 'Database volume persists'
 assert_equal "$(compose exec -T splitpro node -e \
