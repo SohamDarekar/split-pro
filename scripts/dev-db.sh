@@ -11,7 +11,7 @@ fi
 
 if [[ "1" != "${SPLITPRO_NATIVE_POSTGRES:-}" ]]; then
   if [[ "up" == "${1:-}" ]]; then
-    exec docker compose -f docker/dev/compose.yml --env-file .env up -d
+    exec docker compose -f docker/dev/compose.yml --env-file .env up -d --wait
   fi
   exec docker compose -f docker/dev/compose.yml down
 fi
