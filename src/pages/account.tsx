@@ -1,4 +1,12 @@
-import { BadgeInfo, Bell, CreditCard, Download, FileDown, ShieldCheck } from 'lucide-react';
+import {
+  BadgeInfo,
+  Bell,
+  CreditCard,
+  Download,
+  FileDown,
+  KeyRound,
+  ShieldCheck,
+} from 'lucide-react';
 import type { GetServerSideProps } from 'next';
 import { signOut, useSession } from 'next-auth/react';
 import { useTranslation } from 'next-i18next';
@@ -10,6 +18,7 @@ import { AccentColorPicker } from '~/components/Account/AccentColorPicker';
 import { AccountButton } from '~/components/Account/AccountButton';
 import { DeleteAccount } from '~/components/Account/DeleteAccount';
 import { DownloadAppDrawer } from '~/components/Account/DownloadAppDrawer';
+import { SecurityHint } from '~/components/Account/Security/SecurityHint';
 import { SubmitFeedback } from '~/components/Account/SubmitFeedback';
 import { SubscribeNotification } from '~/components/Account/SubscribeNotification';
 import { UpdateName } from '~/components/Account/UpdateDetails';
@@ -118,6 +127,7 @@ const AccountPage: NextPageWithUser<{
             />
           )}
         </div>
+        <SecurityHint />
         <div className="mt-8 flex flex-col gap-4">
           <BankConnection
             bankConnectionEnabled={bankConnectionEnabled}
@@ -133,6 +143,11 @@ const AccountPage: NextPageWithUser<{
           {feedBackPossible && <SubmitFeedback />}
 
           <SubscribeNotification />
+
+          <AccountButton href="/account/security">
+            <KeyRound className="size-5 text-green-500" />
+            {t('security.title')}
+          </AccountButton>
 
           <AccountButton href="/account/bill-reminders">
             <Bell className="size-5 text-purple-500" />
