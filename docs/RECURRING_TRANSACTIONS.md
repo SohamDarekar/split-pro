@@ -160,6 +160,16 @@ It assumes everyone is in that zone. After upgrading, review existing rules,
 especially the first/last day of a month and rules set for 11 pm or later. Correct
 those in the editor; historical expenses are not automatically moved or deleted.
 
+### Going back to the version before date-only recurrences
+
+The database can stay as it is: balances, expenses and existing schedules keep
+working, and nothing entered since the upgrade is lost. **Set `cron.timezone` back
+to `UTC` and restart PostgreSQL as well**, because that version saves schedules in
+UTC. Otherwise recurring expenses added or changed there run up to a day early.
+
+After upgrading again, check the day of every recurring expense that was added or
+changed in the old version. The migration that corrects them runs only once.
+
 ## Checking pg_cron
 
 Run these queries in the SplitPro database:
