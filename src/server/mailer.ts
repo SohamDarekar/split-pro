@@ -224,14 +224,56 @@ export async function sendPaymentReminderEmail(
   const { subject, greeting, body, closing } = getPaymentReminderCopy(params);
   const text = `${greeting}\n\n${body}\n\n${closing}\n\nView expense: ${expenseUrl}`;
   const html = `
-    <p>${greeting}</p>
-    <p>${body.replace(/\n/g, '<br/>')}</p>
+    <p>${escapeHtml(greeting)}</p>
+    <p>${escapeHtml(body).replace(/\n/g, '<br/>')}</p>
     <p><a href="${expenseUrl}" style="background:#4f46e5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;margin:8px 0;">View Expense</a></p>
     <p>${closing.replace(/\n/g, '<br/>')}</p>
   `;
 
   return await sendMail(email, subject, text, html);
 }
+
+interface CombinedPaymentReminder {
+  recipientName: string;
+  /** Oldest first. */
+  expenses: {
+    payerName: string;
+    expenseName: string;
+    /** What the recipient owes, never the full amount of the bill. */
+    share: string;
+    expenseUrl: string;
+    daysOutstanding: number;
+  }[];
+  balancesUrl: string;
+}
+
+/** One email for everything a person is reminded about that day. */
+export const sendCombinedPaymentReminderEmail = (
+  email: string,
+  { recipientName, expenses, balancesUrl }: CombinedPaymentReminder,
+) => {
+  const intro = 'These expenses were paid for you and are still waiting for your share:';
+  const closing = 'Please settle them when you can.';
+  const subject = `Reminder: ${expenses.length} expenses still to settle`;
+  const lines = expenses.map(
+    ({ payerName, expenseName, share, daysOutstanding, expenseUrl }) =>
+      `- ${share} to ${payerName} for "${expenseName}", ${daysOutstanding} days ago\n  ${expenseUrl}`,
+  );
+  const text = `Hi ${recipientName},\n\n${intro}\n\n${lines.join('\n')}\n\n${closing}\n\nView balances: ${balancesUrl}\n\nSplitPro Team`;
+  const rows = expenses.map(
+    ({ payerName, expenseName, share, daysOutstanding, expenseUrl }) =>
+      `<li><b>${escapeHtml(share)}</b> to ${escapeHtml(payerName)} for <a href="${expenseUrl}">${escapeHtml(expenseName)}</a>, ${daysOutstanding} days ago</li>`,
+  );
+  const html = `
+    <p>Hi ${escapeHtml(recipientName)},</p>
+    <p>${intro}</p>
+    <ul>${rows.join('')}</ul>
+    <p><a href="${balancesUrl}" style="background:#4f46e5;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;display:inline-block;margin:8px 0;">View balances</a></p>
+    <p>${closing}<br/><br/>SplitPro Team</p>
+  `;
+
+  return sendMail(email, subject, text, html);
+};
 
 async function sendMail(
   email: string,

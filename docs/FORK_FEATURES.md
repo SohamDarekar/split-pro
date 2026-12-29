@@ -49,13 +49,15 @@ Background job, hourly. No screen.
 
 - [ ] Push to people with an unpaid share on days 1, 3, 5, 7, 10, 15, 20, 25 and 30, then daily
 - [ ] Email as well from day 10
+- [ ] At most one push and one email per person per day, covering every expense due that day
 - [ ] Push and email quote the person's own share
 - [ ] Sent from 9 am in `RECURRENCE_TIME_ZONE`, counting calendar days
 - [ ] Each reminder is sent once and missed days are not caught up; the payer is never reminded
 - [ ] Skipped: anyone who no longer owes that payer, anyone owed a refund, deleted accounts
 
 Files: `instrumentation.ts`, `server/api/services/notificationService.ts` (`sendDuePaymentReminders`),
-`server/mailer.ts` (`sendPaymentReminderEmail`).
+`server/mailer.ts` (`sendPaymentReminderEmail`,
+`sendCombinedPaymentReminderEmail`).
 Table: `PaymentReminder` (`prisma/migrations/20260617120000_add_payment_reminder`).
 Tests: `tests/integration/paymentReminders.integration.test.ts`.
 

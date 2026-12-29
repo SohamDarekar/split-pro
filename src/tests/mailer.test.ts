@@ -3,7 +3,7 @@ import EmailProvider from 'next-auth/providers/email';
 
 import { env } from '~/env';
 import { sendToDiscord } from '~/server/service-notification';
-import { sendInviteEmail } from '~/server/mailer';
+import { sendCombinedPaymentReminderEmail, sendInviteEmail } from '~/server/mailer';
 
 jest.mock('~/env', () => ({
   env: {
@@ -133,6 +133,31 @@ describe('sendInviteEmail', () => {
         'Sending invites is not enabled',
       );
     });
+  });
+});
+
+describe('sendCombinedPaymentReminderEmail', () => {
+  it('should list every expense, and never treat names as HTML', async () => {
+    mockSendMail.mockClear();
+    mockSendMail.mockResolvedValue(mockSentMessageInfo);
+    const expense = {
+      payerName: 'Ann <b>',
+      expenseName: '<img src=x>',
+      share: '$10',
+      expenseUrl: 'https://splitpro.example.com/expenses/1',
+      daysOutstanding: 12,
+    };
+    await sendCombinedPaymentReminderEmail('friend@example.com', {
+      recipientName: 'Ben',
+      expenses: [expense, { ...expense, expenseName: 'Lunch', share: '₹500' }],
+      balancesUrl: 'https://splitpro.example.com/balances',
+    });
+    const mail = mockSendMail.mock.calls[0]![0];
+    expect(mail.subject).toBe('Reminder: 2 expenses still to settle');
+    expect(mail.text).toContain('$10 to Ann <b> for "<img src=x>", 12 days ago');
+    expect(mail.html).toContain('₹500');
+    expect(mail.html).toContain('&lt;img src=x&gt;');
+    expect(mail.html).not.toContain('<img');
   });
 });
 
