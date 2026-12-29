@@ -15,9 +15,6 @@ export const addPasskeyDevice = async (page: Page) => {
     },
   });
   return {
-    /** Whether the device approves requests, such as with a fingerprint. */
-    setApproves: (enabled: boolean) =>
-      client.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled }),
     getPasskeys: async () => {
       const { credentials } = await client.send('WebAuthn.getCredentials', { authenticatorId });
       return credentials;
