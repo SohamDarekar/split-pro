@@ -1,17 +1,14 @@
-# Example deployment using the pre-built GHCR image.
+# SplitPro with its own PostgreSQL, using this fork's published image (linux/amd64).
 #
 # Usage:
-#   1. Copy this file to docker-compose.yml (or load it in Coolify).
-#   2. Replace <placeholder-username> with your GitHub username.
-#   3. Copy .env.example to .env and fill in all required values.
-#   4. Set SETTLEMENT_MODE=per_expense if you want per-expense isolation,
-#      or leave it as 'accumulated' (the default / original behaviour).
+#   1. Save this file as docker-compose.yml, and .env.example as .env, in one folder.
+#   2. Fill in .env. The README lists what you must change.
+#   3. docker compose up -d
 #
-# Coolify notes:
-#   - In Coolify, create a "Docker Compose" service and paste this file.
-#   - Coolify manages SSL and domain routing via its proxy — remove or
-#     comment out the `ports` block on splitpro and let Coolify handle it.
-#   - Set env vars in Coolify's environment panel instead of an .env file.
+# Behind a reverse proxy, such as Coolify's, Caddy or Traefik:
+#   - The proxy handles https and your domain. Remove the `ports` block if it shares a Docker
+#     network with the app.
+#   - Set NEXTAUTH_URL to the public https address.
 
 name: split-pro
 
@@ -40,13 +37,15 @@ services:
       - database:/var/lib/postgresql/data
 
   splitpro:
-    image: ghcr.io/<placeholder-username>/split-pro:latest
+    image: ghcr.io/sohamdarekar/split-pro:latest
     container_name: splitpro
     restart: always
     ports:
       - ${PORT:-3000}:${PORT:-3000}
     environment:
       - PORT=${PORT:-3000}
+      - HOSTNAME=0.0.0.0
+      # accumulated: running balances. per_expense: every expense is settled on its own.
       - SETTLEMENT_MODE=${SETTLEMENT_MODE:-accumulated}
       # Recurring expenses run at this time of day, in the time zone below.
       - RECURRENCE_TIME=${RECURRENCE_TIME:-00:00}
@@ -55,8 +54,6 @@ services:
       # The reverse proxy in front of the app, so sign-in attempts are limited per real IP address.
       # These private ranges suit a proxy on the same Docker network, such as Coolify's.
       - TRUSTED_PROXIES=${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-      # Uncomment to listen on all interfaces (needed for reverse proxy / Coolify):
-      # - HOSTNAME=0.0.0.0
     env_file: .env
     depends_on:
       splitpro-db:

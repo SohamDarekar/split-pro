@@ -60,7 +60,8 @@ If your deployment sits behind a NAT/firewall/proxy that can silently drop idle 
 - `NEXTAUTH_URL`: Canonical app URL (used for callbacks and absolute URLs).
 - `NEXTAUTH_URL_INTERNAL`: Optional internal URL for server-side calls when the app cannot reach `NEXTAUTH_URL`.
 
-At least one provider must be configured. SplitPro does not support username/password.
+Set up email or at least one provider: people need it to create their account. They can then add a
+password or passkey (see [Authentication](AUTHENTICATION.md)).
 
 ### App behavior
 

@@ -1,11 +1,15 @@
 # AUTHENTICATION
 
-SplitPro uses NextAuth for authentication. At least one provider must be configured.
-Username and password login is not supported.
+SplitPro uses NextAuth for authentication. Set up email or at least one provider: people need it to
+create their account.
+
+In this fork, they can then add a password or passkeys under Account, "Sign-in and security". See
+[Fork features](FORK_FEATURES.md#14-password-and-passkey-sign-in) for the rules and limits, and
+[Architecture](ARCHITECTURE.md) for how it works.
 
 ## Supported providers
 
-- Email (magic link)
+- Email (6-digit code and link)
 - OAuth (Authentik, Google)
 - OIDC (Keycloak, or other custom provider)
 
