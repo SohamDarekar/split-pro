@@ -1,7 +1,7 @@
 import { env } from '~/env';
 import codeEndpoint from '~/pages/api/sign-in/code';
 import { sendSignUpEmail } from '~/server/mailer';
-import { limitAttempts } from '~/server/signIn/attempts';
+import { forgiveAttempts, limitAttempts } from '~/server/signIn/attempts';
 import { createSignInLink, issueLoginCode, redeemLoginCode } from '~/server/signIn/loginCode';
 import { APP_ORIGIN, callApi } from '~/tests/helpers/apiRequest';
 
@@ -136,6 +136,14 @@ describe('Attempt limits', () => {
     const stored = JSON.stringify(await db.authAttempt.findMany());
     expect(stored).not.toContain('example.test');
     expect(stored).not.toContain('203.0.113');
+  });
+
+  it('should not make a request wait because another one started a moment later', async () => {
+    const [ip, caller] = ['203.0.113.9', { account: EMAIL, ip: '203.0.113.9' }];
+    expect(await attempt(0.01, 'ann@example.test', ip)).toBe(0);
+    expect(await attempt(0, 'ben@example.test', ip)).toBe(0);
+    await forgiveAttempts('codeRequest', caller);
+    expect(await attempt(0, 'cat@example.test', ip)).toBe(0);
   });
 
   it('should count attempts sent at the same time', async () => {

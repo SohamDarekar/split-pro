@@ -62,13 +62,16 @@ const getKeys = (method: AttemptMethod, { account, ip }: Caller) => ({
   ipKey: ip && hashSecret(`attempt:${method}Ip`, getIpBucket(ip)),
 });
 
+/** Not the current time: a request that started a moment earlier would then have to wait. */
+const NO_WAIT = new Date(0);
+
 /** Counts one attempt. Returns the seconds to wait if it comes too soon, and doesn't count then. */
 const takeAttempt = (key: string, rule: AttemptRule, now: Date) =>
   db.$transaction(async (tx) => {
     // The insert or update locks the row, so attempts sent at the same time are counted in turn
     await tx.authAttempt.upsert({
       where: { key },
-      create: { key, count: 0, nextAllowedAt: now, updatedAt: now },
+      create: { key, count: 0, nextAllowedAt: NO_WAIT, updatedAt: now },
       update: { key },
     });
     const [current] = await tx.$queryRaw<
@@ -80,13 +83,14 @@ const takeAttempt = (key: string, rule: AttemptRule, now: Date) =>
     }
     const expired = now.getTime() - current!.updatedAt.getTime() > rule.windowSeconds * 1000;
     const count = (expired ? 0 : current!.count) + 1;
-    const delay =
-      count < rule.free
-        ? 0
-        : Math.min(rule.baseSeconds * 2 ** Math.min(count - rule.free, 20), rule.maxSeconds);
+    const delay = Math.min(
+      rule.baseSeconds * 2 ** Math.min(count - rule.free, 20),
+      rule.maxSeconds,
+    );
+    const nextAllowedAt = count < rule.free ? NO_WAIT : new Date(now.getTime() + delay * 1000);
     await tx.authAttempt.update({
       where: { key },
-      data: { count, nextAllowedAt: new Date(now.getTime() + delay * 1000), updatedAt: now },
+      data: { count, nextAllowedAt, updatedAt: now },
     });
     return 0;
   });
@@ -110,7 +114,7 @@ export const forgiveAttempts = async (method: AttemptMethod, caller: Caller) => 
   if (ipKey) {
     await db.authAttempt.updateMany({
       where: { key: ipKey, count: { gt: 0 } },
-      data: { count: { decrement: 1 }, nextAllowedAt: new Date() },
+      data: { count: { decrement: 1 }, nextAllowedAt: NO_WAIT },
     });
   }
 };
